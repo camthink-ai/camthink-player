@@ -1,0 +1,44 @@
+# Getting started
+
+## Prerequisites and setup
+
+The browser needs WebSocket and a supported decoding path. Actual H.264/H.265 support depends on the browser, device, and stream. The WebSocket endpoint must provide a supported binary video stream; an ordinary webpage or video file URL is not a WebSocket source.
+
+The package in `packages/player` is currently named `player` and marked `private: true`. From the repository root:
+
+```bash
+pnpm install
+pnpm build
+pnpm dev:playground
+```
+
+To use it from another app in the same pnpm workspace, add `"player": "workspace:*"` to the app's `package.json`, then run `pnpm install` at the root. React and Vue integrations also need the respective framework installed in the app. Do not assume the package is published on npm. The workspace requires Node.js 22.18+ and pnpm 10.12.1.
+
+## Play a stream
+
+Give the container dimensions and choose the adapter for your server's format:
+
+```html
+<div id="player" style="width: 640px; height: 360px"></div>
+```
+
+```ts
+import { createPlayer } from 'player';
+
+const player = createPlayer({ latency: 'balanced' }).attach('#player');
+const offError = player.on('error', (error) => console.error(error.code, error.detail));
+player.on('state', ({ state }) => console.log('state:', state));
+
+await player.play({
+  transport: { type: 'ws', url: 'wss://example.com/video' },
+  adapter: 'annexb', // Match the server protocol.
+});
+
+// On teardown:
+// offError();
+// player.destroy();
+```
+
+`play()` starts the connection; its Promise resolving does not mean a frame has appeared. Listen for the `playing` state. Calling `play()` again replaces the current session. A destroyed instance cannot be reused. Browser mixed-content rules may block `ws://` from an HTTPS page.
+
+Continue with [configuration](./configuration.md), [API and events](./api.md), and [integrations](./integration.md).

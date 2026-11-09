@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveLatencyParams } from '../core/presets';
+import type { EncodedFrame } from '../shared/types';
+import type { PipelineContext } from './types';
+import { WebCodecsPipeline } from './webcodecs-pipeline';
+
+function makePipeline() {
+  const ctx = {
+    latency: resolveLatencyParams('balanced'),
+    onFatal: vi.fn(), onReady: vi.fn(), objectFit: 'contain', mode: 'live',
+  } as unknown as PipelineContext;
+  const pipeline = new WebCodecsPipeline(ctx);
+  const internal = pipeline as unknown as {
+    decoder: { decodeQueueSize: number; decode: ReturnType<typeof vi.fn> };
+    ctx2d: object; canvas: object;
+    enqueueFrame: (frame: VideoFrame) => void;
+    renderFrame: (frame: VideoFrame) => void;
+  };
+  return { pipeline, internal };
+}
+
+function encoded(keyframe: boolean): EncodedFrame {
+  return { codec: 'h264', data: new Uint8Array([0, 0, 0, 1, keyframe ? 0x65 : 0x41]),
+    nalus: [{ offset: 0, size: 5, type: keyframe ? 5 : 1 }], keyframe, seq: 1 };
+}
+
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe('WebCodecs buffering', () => {
+  it('waits for a keyframe after dropping a frame due to decoder backpressure', () => {
+    vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
+    const { pipeline, internal } = makePipeline();
+    const decoder = { decodeQueueSize: 0, decode: vi.fn() };
+    internal.decoder = decoder;
+    pipeline.submit(encoded(true));
+    decoder.decodeQueueSize = 9;
+    pipeline.submit(encoded(false));
+    decoder.decodeQueueSize = 0;
+    pipeline.submit(encoded(false));
+    expect(decoder.decode).toHaveBeenCalledTimes(1);
+    pipeline.submit(encoded(true));
+    pipeline.submit(encoded(false));
+    expect(decoder.decode).toHaveBeenCalledTimes(3);
+    expect(pipeline.stats().dropped).toBe(2);
+  });
+
+  it('buffers decoded frames briefly and renders them on their timestamps', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const { pipeline, internal } = makePipeline();
+    internal.ctx2d = {};
+    internal.canvas = {};
+    const render = vi.spyOn(internal, 'renderFrame');
+    render.mockImplementation(() => undefined);
+    const frame = (timestamp: number) => ({ timestamp, close: vi.fn() }) as unknown as VideoFrame;
+    const first = frame(0);
+    const second = frame(33_000);
+    internal.enqueueFrame(first);
+    internal.enqueueFrame(second);
+    vi.advanceTimersByTime(99);
+    expect(render).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(render).toHaveBeenCalledWith(first);
+    vi.advanceTimersByTime(33);
+    expect(render).toHaveBeenCalledWith(second);
+    pipeline.suspend();
+  });
+
+  it('bounds burst backlog and re-buffers after a long interruption', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const { pipeline, internal } = makePipeline();
+    internal.ctx2d = {};
+    internal.canvas = {};
+    const render = vi.spyOn(internal, 'renderFrame').mockImplementation(() => undefined);
+    const frames = Array.from({ length: 31 }, (_, i) =>
+      ({ timestamp: i * 33_000, close: vi.fn() }) as unknown as VideoFrame);
+    frames.forEach((frame) => internal.enqueueFrame(frame));
+    expect(pipeline.stats().dropped).toBe(30);
+    expect(frames[0].close).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(100);
+    expect(render).toHaveBeenCalledWith(frames[30]);
+    vi.advanceTimersByTime(1000);
+    const next = { timestamp: 31 * 33_000, close: vi.fn() } as unknown as VideoFrame;
+    internal.enqueueFrame(next);
+    vi.advanceTimersByTime(99);
+    expect(render).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(render).toHaveBeenCalledWith(next);
+    pipeline.suspend();
+  });
+});
+
+
+describe('WebCodecs live background recovery', () => {
+  it('discards queued work, skips background decoding and resumes at a new keyframe', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
+    const doc = new EventTarget() as EventTarget & { hidden: boolean };
+    doc.hidden = false;
+    vi.stubGlobal('document', doc);
+    const { pipeline, internal } = makePipeline();
+    const decoder = { decodeQueueSize: 0, decode: vi.fn(), reset: vi.fn(), configure: vi.fn(), state: 'configured', close: vi.fn() };
+    const privateState = pipeline as unknown as { decoder: typeof decoder; decoderConfig: VideoDecoderConfig; ctx2d: object; canvas: object; onVisibilityChange: () => void; enqueueFrame: (frame: VideoFrame) => void };
+    privateState.decoder = decoder;
+    privateState.decoderConfig = { codec: 'avc1.42E01E' };
+    privateState.ctx2d = {};
+    privateState.canvas = {};
+    pipeline.submit(encoded(true));
+    const queued = { timestamp: 0, close: vi.fn() } as unknown as VideoFrame;
+    privateState.enqueueFrame(queued);
+    doc.hidden = true;
+    privateState.onVisibilityChange();
+    expect(queued.close).toHaveBeenCalledOnce();
+    for (let i = 0; i < 100; i++) pipeline.submit(encoded(false));
+    expect(decoder.decode).toHaveBeenCalledTimes(1);
+    expect(pipeline.stats().dropped).toBe(0);
+    const stale = { timestamp: 10, close: vi.fn() } as unknown as VideoFrame;
+    privateState.enqueueFrame(stale);
+    expect(stale.close).toHaveBeenCalledOnce();
+    doc.hidden = false;
+    privateState.onVisibilityChange();
+    expect(decoder.reset).toHaveBeenCalledTimes(2);
+    expect(decoder.configure).toHaveBeenCalledOnce();
+    pipeline.submit(encoded(false));
+    pipeline.submit(encoded(true));
+    pipeline.submit(encoded(false));
+    expect(decoder.decode).toHaveBeenCalledTimes(3);
+    expect(pipeline.stats().dropped).toBe(1);
+    pipeline.destroy();
+  });
+  it('does not resume rendering a manually paused player when the page returns', () => {
+    vi.stubGlobal('window', globalThis);
+    const doc = new EventTarget() as EventTarget & { hidden: boolean };
+    doc.hidden = false;
+    vi.stubGlobal('document', doc);
+    const { pipeline } = makePipeline();
+    const state = pipeline as unknown as { onVisibilityChange: () => void; presenting: boolean };
+    pipeline.suspend();
+    doc.hidden = true; state.onVisibilityChange();
+    doc.hidden = false; state.onVisibilityChange();
+    expect(state.presenting).toBe(false);
+    pipeline.destroy();
+  });
+});

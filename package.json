@@ -1,0 +1,14 @@
+{
+  "name": "ck-player-workspace",
+  "private": true,
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "build": "pnpm --filter player build",
+    "test": "pnpm --filter player test",
+    "typecheck": "pnpm --filter player typecheck",
+    "dev:playground": "pnpm --filter ck-player-playground dev",
+    "dev:docs": "pnpm --filter ck-player-docs dev",
+    "build:playground": "pnpm --filter ck-player-playground build",
+    "build:docs": "pnpm --filter ck-player-docs build"
+  }
+}

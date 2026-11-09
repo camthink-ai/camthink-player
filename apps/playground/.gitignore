@@ -1,0 +1,10 @@
+node_modules/
+dumps/
+*.log
+
+web-dist/
+
+frontend/node_modules/
+frontend/web-dist/
+backend/node_modules/
+backend/dumps/

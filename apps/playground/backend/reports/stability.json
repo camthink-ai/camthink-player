@@ -1,0 +1,41 @@
+{
+  "started": "2026-10-31T08:33:35.147Z",
+  "wasmSoak": [
+    {
+      "sec": 10,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  112 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "hash": "dd0db75f69ea3c79901e2c86ce287286a8d1322ceb400333e4ea79cc3ca86676"
+    },
+    {
+      "sec": 20,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  122 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "hash": "9570f801a330512c856e4b186771e8f2097db5fc2fd32521e0889782ae0d51ec"
+    },
+    {
+      "sec": 30,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  119 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "hash": "18f992e9b779737535b0b6862c76ee6ee80d4af559f62848d135b0063fa76beb"
+    },
+    {
+      "sec": 40,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  124 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "hash": "2a5a64b52209ab36421f32cda34a17debbbe59cb3e2809f3e059b6e4bd2e2be8"
+    },
+    {
+      "sec": 50,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  112 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "hash": "f9f821e4af9aa5574d8c75fbbc1cafd5941ac0b7fd93abf4c44d8c03a3ae56ba"
+    },
+    {
+      "sec": 60,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  117 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "hash": "18c001cd57b8d038def3c4a761d4072596982ba0f727809fbc9d1189062ec887"
+    }
+  ],
+  "recovery": {
+    "stats": "state=degraded  tech=webcodecs  codec=h264\nfps=25  pps=25  123 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=3",
+    "log": "16:34:48 state: degraded [webcodecs] (reconnect #1)\n16:34:43 state: degraded [webcodecs] (reconnect #1)\n16:34:39 state: degraded [webcodecs] (reconnect #1)\n16:34:38 state: playing [webcodecs]\n16:34:36 fallback: null → webcodecs (tech, initial selection)\n16:34:36 state: buffering\n16:34:36 state: connecting\n16:34:36 state: connecting\n16:34:36 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=3&adapter=neoruntime\n16:34:36 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build"
+  },
+  "wasmLog": "16:33:37 state: playing [wasm]\n16:33:35 fallback: null → wasm (tech, initial selection)\n16:33:35 state: buffering\n16:33:35 state: connecting\n16:33:35 state: connecting\n16:33:35 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:33:35 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:35 技术链强制为 [wasm]",
+  "finished": "2026-10-31T08:34:51.536Z"
+}

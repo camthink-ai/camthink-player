@@ -1,0 +1,24 @@
+{
+  "gop": [
+    {
+      "gop": 25,
+      "playingAfterMs": 1119,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=33  pps=0  0 kB/s\nlatency=-ms  buffer=-ms\ndropped=24  fallbacks=1  reconnects=0"
+    },
+    {
+      "gop": 50,
+      "playingAfterMs": 2041,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=34  185 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0"
+    },
+    {
+      "gop": 100,
+      "playingAfterMs": 4049,
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=99  fallbacks=1  reconnects=0"
+    }
+  ],
+  "reconnect": {
+    "screenChanged": true,
+    "stats": "state=degraded  tech=webcodecs  codec=h264\nfps=26  pps=5  26 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=2",
+    "log": "16:35:15 state: degraded [webcodecs] (reconnect #1)\n16:35:11 state: degraded [webcodecs] (reconnect #1)\n16:35:10 state: playing [webcodecs]\n16:35:08 fallback: null → webcodecs (tech, initial selection)\n16:35:08 state: buffering\n16:35:08 state: connecting\n16:35:08 state: connecting\n16:35:08 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=3&adapter=neoruntime\n16:35:08 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+apps/docs/doc_build/
+apps/docs/.rspress/
+tmp/
+wasm-kernel-build/

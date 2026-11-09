@@ -1,0 +1,296 @@
+{
+  "started": "2026-10-31T08:30:59.793Z",
+  "browser": "155.0.8059.85",
+  "node": "v24.1.0",
+  "cases": [
+    {
+      "tech": "auto",
+      "codec": "h264",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=1  fallbacks=1  reconnects=0",
+      "log": "16:31:01 state: playing [webcodecs]\n16:31:00 fallback: null → webcodecs (tech, initial selection)\n16:31:00 state: buffering\n16:31:00 state: connecting\n16:31:00 state: connecting\n16:31:00 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:30:59 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h264",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=26  135 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:06 state: playing [webcodecs]\n16:31:04 fallback: null → webcodecs (tech, initial selection)\n16:31:04 state: buffering\n16:31:04 state: connecting\n16:31:04 state: connecting\n16:31:04 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:31:04 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h264",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:11 state: playing [webcodecs]\n16:31:09 fallback: null → webcodecs (tech, initial selection)\n16:31:09 state: buffering\n16:31:09 state: connecting\n16:31:09 state: connecting\n16:31:09 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:31:09 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h264",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=25  130 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:15 state: playing [webcodecs]\n16:31:14 fallback: null → webcodecs (tech, initial selection)\n16:31:14 state: buffering\n16:31:14 state: connecting\n16:31:14 state: connecting\n16:31:14 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:31:14 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h265",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=57.68400000000007ms  buffer=2099.7219999999998ms\ndropped=1  fallbacks=1  reconnects=0",
+      "log": "16:31:20 state: playing [mse]\n16:31:18 fallback: null → mse (tech, initial selection)\n16:31:18 state: buffering\n16:31:18 state: connecting\n16:31:18 state: connecting\n16:31:18 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:31:18 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h265",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=49.4589999999997ms  buffer=2171.788ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:25 state: playing [mse]\n16:31:23 fallback: null → mse (tech, initial selection)\n16:31:23 state: buffering\n16:31:23 state: connecting\n16:31:23 state: connecting\n16:31:23 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:31:23 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h265",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=26  pps=26  140 kB/s\nlatency=93.70999999999974ms  buffer=2320ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:29 state: playing [mse]\n16:31:28 fallback: null → mse (tech, initial selection)\n16:31:28 state: buffering\n16:31:28 state: connecting\n16:31:28 state: connecting\n16:31:28 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:31:28 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "auto",
+      "codec": "h265",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=25  136 kB/s\nlatency=41.94500000000012ms  buffer=2216.721ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:34 state: playing [mse]\n16:31:32 fallback: null → mse (tech, initial selection)\n16:31:32 state: buffering\n16:31:32 state: connecting\n16:31:32 state: connecting\n16:31:32 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:31:32 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h264",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=1  fallbacks=1  reconnects=0",
+      "log": "16:31:39 state: playing [webcodecs]\n16:31:37 fallback: null → webcodecs (tech, initial selection)\n16:31:37 state: buffering\n16:31:37 state: connecting\n16:31:37 state: connecting\n16:31:37 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:31:37 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:31:37 技术链强制为 [webcodecs]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h264",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:43 state: playing [webcodecs]\n16:31:42 fallback: null → webcodecs (tech, initial selection)\n16:31:42 state: buffering\n16:31:42 state: connecting\n16:31:42 state: connecting\n16:31:42 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:31:41 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:31:41 技术链强制为 [webcodecs]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h264",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:48 state: playing [webcodecs]\n16:31:46 fallback: null → webcodecs (tech, initial selection)\n16:31:46 state: buffering\n16:31:46 state: connecting\n16:31:46 state: connecting\n16:31:46 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:31:46 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:31:46 技术链强制为 [webcodecs]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h264",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=webcodecs  codec=h264\nfps=25  pps=26  136 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:31:52 state: playing [webcodecs]\n16:31:51 fallback: null → webcodecs (tech, initial selection)\n16:31:51 state: buffering\n16:31:51 state: connecting\n16:31:51 state: connecting\n16:31:51 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:31:51 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:31:51 技术链强制为 [webcodecs]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h265",
+      "adapter": "annexb",
+      "stats": "state=error  tech=null  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=0  reconnects=0",
+      "log": "16:31:56 state: error (CODEC_UNSUPPORTED)\n16:31:56 error: CODEC_UNSUPPORTED fatal=true detail={\"codec\":\"h265\",\"platform\":{\"iosWebkit\":false,\"safari\":false,\"firefox\":false,\"android\":false,\"mobile\":false}} → no tech in fallback chain can decode this codec\n16:31:55 state: buffering\n16:31:55 state: connecting\n16:31:55 state: connecting\n16:31:55 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:31:55 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:31:55 技术链强制为 [webcodecs]",
+      "screenChanged": false,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h265",
+      "adapter": "avcc",
+      "stats": "state=error  tech=null  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=0  reconnects=0",
+      "log": "16:32:00 state: error (CODEC_UNSUPPORTED)\n16:32:00 error: CODEC_UNSUPPORTED fatal=true detail={\"codec\":\"h265\",\"platform\":{\"iosWebkit\":false,\"safari\":false,\"firefox\":false,\"android\":false,\"mobile\":false}} → no tech in fallback chain can decode this codec\n16:32:00 state: buffering\n16:32:00 state: connecting\n16:32:00 state: connecting\n16:32:00 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:32:00 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:00 技术链强制为 [webcodecs]",
+      "screenChanged": false,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h265",
+      "adapter": "neoruntime",
+      "stats": "state=error  tech=null  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=0  reconnects=0",
+      "log": "16:32:05 state: error (CODEC_UNSUPPORTED)\n16:32:05 error: CODEC_UNSUPPORTED fatal=true detail={\"codec\":\"h265\",\"platform\":{\"iosWebkit\":false,\"safari\":false,\"firefox\":false,\"android\":false,\"mobile\":false}} → no tech in fallback chain can decode this codec\n16:32:05 state: buffering\n16:32:05 state: connecting\n16:32:05 state: connecting\n16:32:05 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:32:05 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:05 技术链强制为 [webcodecs]",
+      "screenChanged": false,
+      "pageErrors": []
+    },
+    {
+      "tech": "webcodecs",
+      "codec": "h265",
+      "adapter": "ne301",
+      "stats": "state=error  tech=null  codec=h265\nfps=25  pps=25  136 kB/s\nlatency=-ms  buffer=-ms\ndropped=0  fallbacks=0  reconnects=0",
+      "log": "16:32:09 state: error (CODEC_UNSUPPORTED)\n16:32:09 error: CODEC_UNSUPPORTED fatal=true detail={\"codec\":\"h265\",\"platform\":{\"iosWebkit\":false,\"safari\":false,\"firefox\":false,\"android\":false,\"mobile\":false}} → no tech in fallback chain can decode this codec\n16:32:09 state: buffering\n16:32:09 state: connecting\n16:32:09 state: connecting\n16:32:09 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:32:09 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:09 技术链强制为 [webcodecs]",
+      "screenChanged": false,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h264",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=mse  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=29.974000000000167ms  buffer=2147.511ms\ndropped=1  fallbacks=1  reconnects=0",
+      "log": "16:32:16 state: playing [mse]\n16:32:14 fallback: null → mse (tech, initial selection)\n16:32:14 state: buffering\n16:32:14 state: connecting\n16:32:14 state: connecting\n16:32:14 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:32:14 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:14 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h264",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=mse  codec=h264\nfps=25  pps=26  135 kB/s\nlatency=69.46699999999994ms  buffer=2301.144ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:32:20 state: playing [mse]\n16:32:19 fallback: null → mse (tech, initial selection)\n16:32:19 state: buffering\n16:32:19 state: connecting\n16:32:18 state: connecting\n16:32:18 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:32:18 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:18 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h264",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=mse  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=63.14699999999984ms  buffer=2360ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:32:25 state: playing [mse]\n16:32:23 fallback: null → mse (tech, initial selection)\n16:32:23 state: buffering\n16:32:23 state: connecting\n16:32:23 state: connecting\n16:32:23 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:32:23 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:23 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h264",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=mse  codec=h264\nfps=25  pps=24  125 kB/s\nlatency=39.92099999999965ms  buffer=2278.011ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:32:29 state: playing [mse]\n16:32:28 fallback: null → mse (tech, initial selection)\n16:32:28 state: buffering\n16:32:28 state: connecting\n16:32:28 state: connecting\n16:32:28 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:32:28 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:28 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h265",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=28.736000000000317ms  buffer=2138.4660000000003ms\ndropped=1  fallbacks=1  reconnects=0",
+      "log": "16:32:34 state: playing [mse]\n16:32:32 fallback: null → mse (tech, initial selection)\n16:32:32 state: buffering\n16:32:32 state: connecting\n16:32:32 state: connecting\n16:32:32 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:32:32 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:32 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h265",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=0  0 kB/s\nlatency=31.022000000000105ms  buffer=2214.0330000000004ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:32:39 state: playing [mse]\n16:32:37 fallback: null → mse (tech, initial selection)\n16:32:37 state: buffering\n16:32:37 state: connecting\n16:32:37 state: connecting\n16:32:37 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:32:37 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:37 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h265",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=26  140 kB/s\nlatency=92.85799999999966ms  buffer=2360ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:32:43 state: playing [mse]\n16:32:42 fallback: null → mse (tech, initial selection)\n16:32:42 state: buffering\n16:32:42 state: connecting\n16:32:42 state: connecting\n16:32:42 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:32:42 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:42 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "mse",
+      "codec": "h265",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=mse  codec=h265\nfps=25  pps=25  136 kB/s\nlatency=52.454ms  buffer=2259.166ms\ndropped=0  fallbacks=1  reconnects=0",
+      "log": "16:32:48 state: playing [mse]\n16:32:46 fallback: null → mse (tech, initial selection)\n16:32:46 state: buffering\n16:32:46 state: connecting\n16:32:46 state: connecting\n16:32:46 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:32:46 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:46 技术链强制为 [mse]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h264",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=50  261 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:32:55 state: playing [wasm]\n16:32:51 fallback: null → wasm (tech, initial selection)\n16:32:51 state: buffering\n16:32:51 state: connecting\n16:32:51 state: connecting\n16:32:51 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:32:51 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:51 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h264",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  129 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:32:57 state: playing [wasm]\n16:32:56 fallback: null → wasm (tech, initial selection)\n16:32:56 state: buffering\n16:32:56 state: connecting\n16:32:56 state: connecting\n16:32:56 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:32:55 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:32:55 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h264",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  130 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:33:02 state: playing [wasm]\n16:33:00 fallback: null → wasm (tech, initial selection)\n16:33:00 state: buffering\n16:33:00 state: connecting\n16:33:00 state: connecting\n16:33:00 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:33:00 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:00 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h264",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=wasm  codec=h264\nfps=25  pps=25  130 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:33:07 state: playing [wasm]\n16:33:05 fallback: null → wasm (tech, initial selection)\n16:33:05 state: buffering\n16:33:05 state: connecting\n16:33:05 state: connecting\n16:33:05 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h264&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:33:05 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:05 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h265",
+      "adapter": "annexb",
+      "stats": "state=playing  tech=wasm  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:33:13 state: playing [wasm]\n16:33:10 fallback: null → wasm (tech, initial selection)\n16:33:09 state: buffering\n16:33:09 state: connecting\n16:33:09 state: connecting\n16:33:09 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=annexb\n16:33:09 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:09 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h265",
+      "adapter": "avcc",
+      "stats": "state=playing  tech=wasm  codec=h265\nfps=25  pps=25  135 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:33:16 state: playing [wasm]\n16:33:14 fallback: null → wasm (tech, initial selection)\n16:33:14 state: buffering\n16:33:14 state: connecting\n16:33:14 state: connecting\n16:33:14 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=avcc\n16:33:14 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:14 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h265",
+      "adapter": "neoruntime",
+      "stats": "state=playing  tech=wasm  codec=h265\nfps=25  pps=50  273 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:33:21 state: playing [wasm]\n16:33:19 fallback: null → wasm (tech, initial selection)\n16:33:19 state: buffering\n16:33:19 state: connecting\n16:33:19 state: connecting\n16:33:19 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=neoruntime\n16:33:19 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:19 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    },
+    {
+      "tech": "wasm",
+      "codec": "h265",
+      "adapter": "ne301",
+      "stats": "state=playing  tech=wasm  codec=h265\nfps=25  pps=25  136 kB/s\nlatency=-ms  buffer=-ms\ndropped=49  fallbacks=1  reconnects=0",
+      "log": "16:33:25 state: playing [wasm]\n16:33:24 fallback: null → wasm (tech, initial selection)\n16:33:23 state: buffering\n16:33:23 state: connecting\n16:33:23 state: connecting\n16:33:23 play(live): ws://127.0.0.1:18082/live?source=pattern&device=&file=&codec=h265&width=640&height=360&fps=25&bitrate=1000&gop=50&dropEvery=0&disconnectAfter=0&adapter=ne301\n16:33:23 ready — 确保 dumps 下有 sample.h264 且播放器项目已执行 pnpm build\n16:33:23 技术链强制为 [wasm]",
+      "screenChanged": true,
+      "pageErrors": []
+    }
+  ],
+  "finished": "2026-10-31T08:33:28.322Z"
+}

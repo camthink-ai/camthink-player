@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - apps/playground
+  - apps/playground/frontend
+  - apps/playground/backend
+  - apps/docs

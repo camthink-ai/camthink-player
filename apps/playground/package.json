@@ -1,0 +1,14 @@
+{
+  "name": "ck-player-playground",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.12.1",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "dev:frontend": "pnpm --dir frontend dev",
+    "dev:backend": "pnpm --dir backend dev",
+    "build": "pnpm --dir frontend build",
+    "test": "pnpm --dir backend test",
+    "typecheck": "pnpm --dir frontend typecheck && pnpm --dir backend typecheck"
+  }
+}

@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WS -> WASM H264 Decoder (Minimal)</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        margin: 12px;
+      }
+      #wrap {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+      }
+      #panel {
+        width: 360px;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      canvas {
+        border: 1px solid #ddd;
+        background: #000;
+      }
+      input,
+      button {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 8px;
+        margin-top: 8px;
+        font-size: 13px;
+      }
+      .row {
+        margin-top: 8px;
+      }
+      code {
+        background: #f6f6f6;
+        padding: 2px 4px;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>WebSocket 收 H264裸流 -> WASM 解码 -> Canvas</h3>
+    <div id="wrap">
+      <div id="panel">
+        <div>
+          说明：此示例复用你目录里的 `index.js` worker + `decoder.js/decoder.wasm`。
+          worker 需要先收到 `start(width,height)`，再收到每帧 `decode(...)`。
+        </div>
+        <div class="row">
+          <label>WS 地址</label>
+          <input id="wsUrl" value="ws://192.168.10.10:8081/stream" />
+        </div>
+        <div class="row">
+          <label>连接后先发送（可选，文本）</label>
+          <input id="wsHello" value="" placeholder="例如：start / subscribe / JSON ..." />
+          <div style="margin-top: 4px; color: #666">
+            有些流媒体 WS 需要客户端先发一条订阅/开始命令才会开始推二进制数据。
+          </div>
+        </div>
+        <div class="row">
+          <label>每条 WS 消息头长度（丢弃字节数）</label>
+          <input id="stripBytes" value="64" />
+          <div style="margin-top: 4px; color: #666">
+            你说前 64 字节是信息位，这里会在进入 H264 处理前先丢弃。
+          </div>
+        </div>
+        <div class="row">
+          <label>宽度 (width)</label>
+          <input id="width" value="1280" />
+        </div>
+        <div class="row">
+          <label>高度 (height)</label>
+          <input id="height" value="720" />
+        </div>
+        <div class="row">
+          <label>codetype (unknown in demo)</label>
+          <input id="codetype" value="0" />
+          <div style="margin-top: 4px; color: #666">
+            如果解码失败，先把它改成 `1` 再试。
+          </div>
+        </div>
+        <div class="row">
+          <button id="btn">连接并开始</button>
+          <button id="btnStop" style="background:#eee">停止</button>
+        </div>
+        <div class="row">
+          <div>渲染：YUV420p -> RGB (BT.601)</div>
+          <div>
+            U/V 可能需要交换：<button id="btnSwap" style="width:auto;padding:6px 10px;margin-top:0">交换U/V</button>
+          </div>
+        </div>
+        <div class="row" id="log" style="white-space:pre-wrap;word-break:break-word"></div>
+      </div>
+      <canvas id="c" width="1280" height="720"></canvas>
+    </div>
+
+    <script>
+      const logEl = document.getElementById("log");
+      function log(msg) {
+        logEl.textContent += msg + "\n";
+      }
+
+      const canvas = document.getElementById("c");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      // 复用一个 ImageData，避免每帧重新 allocate。
+      let rgbImage = null;
+      let rgbData = null;
+      let swapUV = false;
+
+      function clamp255(x) {
+        if (x < 0) return 0;
+        if (x > 255) return 255;
+        return x | 0;
+      }
+
+      function ensureImage(w, h) {
+        if (!rgbImage || rgbImage.width !== w || rgbImage.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          rgbImage = ctx.createImageData(w, h);
+          rgbData = rgbImage.data;
+        }
+      }
+
+      function renderYUV420pToCanvas(img) {
+        const w = img.width;
+        const h = img.height;
+        ensureImage(w, h);
+
+        const y = img.imgData.y;
+        const u = img.imgData.u;
+        const v = img.imgData.v;
+
+        // ylen = w*h, uvlen=(w/2)*(h/2)
+        const uvW = w >> 1;
+
+        // BT.601 limited range:
+        //  C = Y - 16, D = U - 128, E = V - 128
+        //  R = (298*C + 409*E + 128) >> 8
+        //  G = (298*C - 100*D - 208*E + 128) >> 8
+        //  B = (298*C + 516*D + 128) >> 8
+        for (let row = 0; row < h; row++) {
+          const yRowOff = row * w;
+          const uvRowOff = (row >> 1) * uvW;
+          for (let col = 0; col < w; col++) {
+            const yIndex = yRowOff + col;
+            const uvIndex = uvRowOff + (col >> 1);
+
+            const Y = y[yIndex];
+            let U = u[uvIndex];
+            let V = v[uvIndex];
+            if (swapUV) {
+              const tmp = U;
+              U = V;
+              V = tmp;
+            }
+
+            const C = Y - 16;
+            const D = U - 128;
+            const E = V - 128;
+
+            const R = (298 * C + 409 * E + 128) >> 8;
+            const G = (298 * C - 100 * D - 208 * E + 128) >> 8;
+            const B = (298 * C + 516 * D + 128) >> 8;
+
+            const outIndex = yIndex * 4;
+            rgbData[outIndex] = clamp255(R);
+            rgbData[outIndex + 1] = clamp255(G);
+            rgbData[outIndex + 2] = clamp255(B);
+            rgbData[outIndex + 3] = 255;
+          }
+        }
+
+        ctx.putImageData(rgbImage, 0, 0);
+      }
+
+      let ws = null;
+      let worker = null;
+      let running = false;
+      let debugPrinted = false;
+      let lastInputFormat = "";
+      let wsDebugPrinted = false;
+      let wsMsgCount = 0;
+      let wsBytesTotal = 0;
+      let streamBuf = new Uint8Array(0);
+      let stripBytes = 64;
+      let extractedCount = 0;
+
+      function looksLikeAnnexB(u8) {
+        // AnnexB start codes: 00 00 00 01 或 00 00 01
+        for (let i = 0; i + 3 < u8.length; i++) {
+          if (u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x01) return true; // 3-byte start
+          if (i + 4 <= u8.length) {
+            if (u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x00 && u8[i + 3] === 0x01)
+              return true; // 4-byte start
+          }
+        }
+        return false;
+      }
+
+      function hexPreview(u8, maxBytes = 64) {
+        const n = Math.min(u8.length, maxBytes);
+        let s = "";
+        for (let i = 0; i < n; i++) {
+          const h = u8[i].toString(16).padStart(2, "0");
+          s += h + (i === n - 1 ? "" : " ");
+        }
+        if (u8.length > n) s += " ...";
+        return s;
+      }
+
+      function findStartCodeOffset(u8, maxScan = 4096) {
+        const n = Math.min(u8.length, maxScan);
+        for (let i = 0; i + 3 < n; i++) {
+          if (u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x01) return i;
+          if (i + 4 <= n) {
+            if (u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x00 && u8[i + 3] === 0x01) return i;
+          }
+        }
+        return -1;
+      }
+
+      function isStartCodeAt(u8, i) {
+        if (i + 3 < u8.length && u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x01) return 3;
+        if (
+          i + 4 < u8.length &&
+          u8[i] === 0x00 &&
+          u8[i + 1] === 0x00 &&
+          u8[i + 2] === 0x00 &&
+          u8[i + 3] === 0x01
+        )
+          return 4;
+        return 0;
+      }
+
+      function concatU8(a, b) {
+        if (!a || a.length === 0) return b;
+        if (!b || b.length === 0) return a;
+        const out = new Uint8Array(a.length + b.length);
+        out.set(a, 0);
+        out.set(b, a.length);
+        return out;
+      }
+
+      function streamPushAndExtractAnnexB(chunk) {
+        // 把 WS 分片拼起来，自动对齐到 start code，并尽量切出“至少包含 2 个 start code 的完整片段”喂解码器。
+        streamBuf = concatU8(streamBuf, chunk);
+
+        // 丢弃 start code 之前的垃圾字节（例如协议头）
+        const firstSC = findStartCodeOffset(streamBuf, Math.min(streamBuf.length, 8192));
+        if (firstSC > 0) {
+          streamBuf = streamBuf.subarray(firstSC);
+        } else if (firstSC < 0) {
+          // 还没看到 start code，别让 buffer 无限长
+          if (streamBuf.length > 1024 * 1024) streamBuf = new Uint8Array(0);
+          return null;
+        }
+
+        // 找到所有 start code 的位置
+        const sc = [];
+        for (let i = 0; i + 3 < streamBuf.length; i++) {
+          const scLen = isStartCodeAt(streamBuf, i);
+          if (scLen) {
+            sc.push(i);
+            i += scLen - 1;
+          }
+          if (sc.length > 4096) break;
+        }
+
+        if (sc.length < 2) {
+          // 只有一个 start code：可能是超大 NAL 被切片，或服务端并不按 AU 边界发。
+          // 为了避免一直不喂数据：缓存达到一定阈值就先喂一段（让解码器自己做缓冲/解析）。
+          const FEED_THRESHOLD = 256 * 1024; // 256KB
+          if (streamBuf.length >= FEED_THRESHOLD) {
+            const out = streamBuf;
+            streamBuf = new Uint8Array(0);
+            return out;
+          }
+          return null;
+        }
+
+        // 可以安全输出到“最后一个 start code 的前面”（最后一个 NAL 可能还没收完）
+        const cut = sc[sc.length - 1];
+        const out = streamBuf.subarray(0, cut);
+        streamBuf = streamBuf.subarray(cut);
+        return out;
+      }
+
+      function tryConvertAvccToAnnexB(u8) {
+        // 假设每个 NALU 使用 4 字节 big-endian length 前缀。
+        // 转换后格式：00 00 00 01 + NAL payload ...
+        function parse(endian) {
+          let idx = 0;
+          const chunks = [];
+          let nalCount = 0;
+
+          while (idx + 4 <= u8.length) {
+            let len;
+            if (endian === "be") {
+              len =
+                (u8[idx] << 24) | (u8[idx + 1] << 16) | (u8[idx + 2] << 8) | u8[idx + 3];
+            } else {
+              // little-endian
+              len =
+                u8[idx] | (u8[idx + 1] << 8) | (u8[idx + 2] << 16) | (u8[idx + 3] << 24);
+            }
+            idx += 4;
+            if (len <= 0) return null;
+            if (idx + len > u8.length) return null;
+
+            // start code
+            chunks.push(new Uint8Array([0x00, 0x00, 0x00, 0x01]));
+            chunks.push(u8.subarray(idx, idx + len));
+            idx += len;
+            nalCount++;
+            if (nalCount > 256) return null; // too many NALs, likely wrong framing
+          }
+          if (idx !== u8.length) return null;
+
+          let total = 0;
+          for (const c of chunks) total += c.length;
+          const out = new Uint8Array(total);
+          let off = 0;
+          for (const c of chunks) {
+            out.set(c, off);
+            off += c.length;
+          }
+          return out;
+        }
+
+        const be = parse("be");
+        if (be) return be;
+        return parse("le");
+      }
+
+      function toAnnexB(u8) {
+        if (looksLikeAnnexB(u8)) {
+          lastInputFormat = "annexb";
+          return u8;
+        }
+        // Try AVCC(length-prefixed)
+        const avcc = tryConvertAvccToAnnexB(u8);
+        if (avcc) {
+          lastInputFormat = "avcc->annexb";
+          return avcc;
+        }
+        // Fallback: treat WS payload as a single NAL and just prepend start code
+        lastInputFormat = "single-nal (prepended)";
+        const out = new Uint8Array(4 + u8.length);
+        out[0] = 0x00;
+        out[1] = 0x00;
+        out[2] = 0x00;
+        out[3] = 0x01;
+        out.set(u8, 4);
+        return out;
+      }
+
+      function guessFrameTypeFromAnnexB(u8) {
+        // 在整个 AnnexB payload 里只要看到过 IDR(5)，就认为是 I 帧。
+        // nal_unit_type = header & 0x1F
+        for (let i = 0; i + 4 < u8.length; i++) {
+          // 00 00 01 -> header 在 i+3
+          if (u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x01) {
+            const header = u8[i + 3];
+            const nalType = header & 0x1f;
+            if (nalType === 5) return "I";
+          }
+          // 00 00 00 01 -> header 在 i+4
+          if (
+            u8[i] === 0x00 &&
+            u8[i + 1] === 0x00 &&
+            u8[i + 2] === 0x00 &&
+            u8[i + 3] === 0x01
+          ) {
+            const header = u8[i + 4];
+            const nalType = header & 0x1f;
+            if (nalType === 5) return "I";
+          }
+        }
+        return "P";
+      }
+
+      function stopAll() {
+        running = false;
+        if (ws) {
+          try {
+            ws.close();
+          } catch (e) {}
+        }
+        ws = null;
+        if (worker) {
+          try {
+            // 通知 worker 关闭 wasm context
+            worker.postMessage({ type: "close" });
+          } catch (e) {}
+          worker.terminate();
+        }
+        worker = null;
+      }
+
+      document.getElementById("btnStop").addEventListener("click", stopAll);
+      document.getElementById("btnSwap").addEventListener("click", () => {
+        swapUV = !swapUV;
+        log("swapUV = " + swapUV);
+      });
+
+      async function start() {
+        stopAll();
+
+        const wsUrl = document.getElementById("wsUrl").value.trim();
+        const wsHello = document.getElementById("wsHello").value;
+        stripBytes = Number(document.getElementById("stripBytes").value) || 0;
+        const width = Number(document.getElementById("width").value);
+        const height = Number(document.getElementById("height").value);
+        const codetype = Number(document.getElementById("codetype").value);
+
+        ensureImage(width, height);
+        log("spawn worker...");
+
+        // 复用你现有的 worker：它 importScripts('decoder.js') 并且定义了 thread_callback。
+        worker = new Worker("./index.js");
+
+        running = true;
+
+        // 先等待 worker 的 wasm loaded
+        await new Promise((resolve) => {
+          worker.onmessage = (e) => {
+            const msg = e.data || {};
+            if (msg.function === "loaded") {
+              log("worker: loaded");
+              worker.onmessage = (e2) => {
+                const m = e2.data || {};
+                if (m.type === "render") {
+                  renderYUV420pToCanvas(m.data);
+                } else if (m.type === "debug") {
+                  log("worker debug: " + JSON.stringify(m.data));
+                } else if (m.type === "loading") {
+                  log("worker: loading (wasm not ready?)");
+                } else if (m.type === "close") {
+                  log("worker requested close");
+                } else if (m.type === "reconnect") {
+                  log("worker reconnect");
+                } else if (m.type) {
+                  log("worker msg: " + JSON.stringify(m));
+                }
+              };
+              resolve();
+              return;
+            }
+            if (msg.type) log("worker msg: " + JSON.stringify(msg));
+          };
+        });
+
+        // 与你们原始 worker 约定保持一致：iChannelId 绑定 width
+        const iChannelId = width;
+
+        worker.postMessage({ type: "start", width, height });
+        log("worker: start " + width + "x" + height + ", iChannelId=" + iChannelId);
+
+        ws = new WebSocket(wsUrl);
+        ws.binaryType = "arraybuffer";
+
+        ws.onopen = () => {
+          log("ws open: " + wsUrl);
+          if (wsHello && wsHello.trim().length > 0) {
+            try {
+              ws.send(wsHello);
+              log("ws sent hello: " + wsHello.slice(0, 200));
+            } catch (e) {
+              log("ws send hello failed: " + (e?.message || e));
+            }
+          }
+        };
+
+        ws.onmessage = (evt) => {
+          if (!running) return;
+          let buf = evt.data;
+
+          // 兼容：有些 WS 服务端二进制可能以 Blob 形式到达
+          if (buf instanceof Blob) {
+            const fr = new FileReader();
+            fr.onload = () => {
+              const ab = fr.result;
+              if (ab instanceof ArrayBuffer) handleOneMessage(ab);
+            };
+            fr.readAsArrayBuffer(buf);
+            return;
+          }
+
+          if (!(buf instanceof ArrayBuffer)) {
+            if (!wsDebugPrinted) {
+              wsDebugPrinted = true;
+              log(
+                "ws message type (non-binary): " +
+                  typeof buf +
+                  ", valuePrefix=" +
+                  (typeof buf === "string" ? buf.slice(0, 80) : "n/a")
+              );
+            }
+            return;
+          }
+
+          handleOneMessage(buf);
+        };
+
+        function handleOneMessage(arrayBuffer) {
+          const bytes = new Uint8Array(arrayBuffer);
+          wsMsgCount++;
+          wsBytesTotal += bytes.byteLength;
+
+          // 协议：每条 WS 消息前 stripBytes(默认64) 是信息头，后面是 AnnexB 裸流
+          if (bytes.byteLength <= stripBytes) return;
+          let payload = bytes.subarray(stripBytes);
+
+          // 若剥头后前面还有少量残留字段，继续对齐到 start code
+          const scOff = findStartCodeOffset(payload, Math.min(payload.length, 256));
+          if (scOff > 0) payload = payload.subarray(scOff);
+          if (scOff < 0 && !looksLikeAnnexB(payload)) {
+            if (!wsDebugPrinted) {
+              wsDebugPrinted = true;
+              log("ws error: no AnnexB start code after strip " + stripBytes);
+              log("ws raw head(hex): " + hexPreview(bytes, 64));
+              log("ws payload head(hex): " + hexPreview(payload, 64));
+            }
+            return;
+          }
+
+          extractedCount++;
+          if (!wsDebugPrinted) {
+            wsDebugPrinted = true;
+            log(
+              "ws msg debug: inputBytes=" +
+                bytes.byteLength +
+                ", stripBytes=" +
+                stripBytes +
+                ", payloadBytes=" +
+                payload.byteLength +
+                ", startCodeOffset=" +
+                scOff
+            );
+            log("ws payload first bytes(hex): " + hexPreview(payload, 16));
+          } else if (wsMsgCount === 30) {
+            log("ws stats: msgCount=" + wsMsgCount + ", bytesTotal=" + wsBytesTotal + ", fed=" + extractedCount);
+          }
+
+          worker.postMessage({
+            type: "decode",
+            iChannelId,
+            data: {
+              frameType: "I",
+              codetype: codetype,
+              streamData: payload,
+              size: payload.byteLength,
+            },
+          });
+        }
+
+        ws.onerror = (err) => {
+          log("ws error: " + (err?.message || err));
+        };
+
+        ws.onclose = () => {
+          log("ws closed");
+        };
+      }
+
+      document.getElementById("btn").addEventListener("click", start);
+      log("打开页面后点击“连接并开始”。注意：需要用 http/localhost 方式运行，不能 file://。");
+    </script>
+  </body>
+</html>
+
