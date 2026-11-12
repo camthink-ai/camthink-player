@@ -166,7 +166,8 @@ export interface CKSource {
     /** 覆盖重连策略（可选） */
     reconnect?: Partial<ReconnectPolicy>;
   };
-  adapter: AdapterRef;
+  /** 码流适配器，默认自动识别。 */
+  adapter?: AdapterRef;
   /** 'auto'：由首帧嗅探决定（默认） */
   codec?: VideoCodec | 'auto';
   /**
@@ -201,7 +202,9 @@ export interface CKPlayerOptions {
   latency?: LatencyPresetName;
   fallback?: Partial<FallbackPolicy>;
   /** WASM 内核配置（软解兜底；默认使用随包分发的内核资产） */
-  wasm?: { kernelBaseUrl?: string };
+  /** WASM 内核配置（软解兜底；默认使用随包分发的内核资产）。
+   * threads：解码线程数（0=单线程；>1 需页面跨域隔离，见 WasmKernelOptions）。 */
+  wasm?: { kernelBaseUrl?: string; threads?: number };
   /** 日志级别，默认 'warn' */
   logLevel?: 'debug' | 'info' | 'warn' | 'silent';
 }

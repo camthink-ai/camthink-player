@@ -124,6 +124,14 @@ describe('FallbackMachine', () => {
     expect(out.actions[0].type === 'terminal' && out.actions[0].error.code).toBe('CODEC_MISMATCH');
   });
 
+  it('宿主拒绝切流时保留导致切流的原始错误', () => {
+    const m = new FallbackMachine();
+    m.dispatch({ type: 'start', codec: 'h265', capability: capFull, policy: { ...policy, techChain: ['wasm'] } });
+    m.dispatch({ type: 'fatal', code: 'WASM_LOAD_FAILED' });
+    const out = m.dispatch({ type: 'stream-declined' });
+    expect(out.actions[0].type === 'terminal' && out.actions[0].error.code).toBe('WASM_LOAD_FAILED');
+  });
+
   it('H.265 codec-mismatch：链中有 wasm → 先降软解（技术级）', () => {
     const m = new FallbackMachine();
     const allowWasm = { ...policy, allowQualityFallback: true };

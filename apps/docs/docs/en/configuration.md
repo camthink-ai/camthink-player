@@ -39,11 +39,13 @@ The transport type is currently `ws`. `codec` is `auto` (default), `h264`, or `h
 
 ## Adapters
 
+When `adapter` is omitted, `auto` is used by default. Select an adapter explicitly for a known format to skip startup detection, or when detection fails or is ambiguous.
+
 | Name | Input |
 | --- | --- |
 | `annexb` | H.264/H.265 Annex B, reassembled across messages by default; `framing: 'message'` parses per message. |
 | `avcc` | NALU sequences with four-byte big-endian lengths, complete within each message. |
-| `auto` | Detects Annex B and complete-message AVCC; select explicitly when ambiguous. |
+| `auto` | Detects Annex B and complete-message AVCC. |
 
 For a fixed-size header on each binary WebSocket message, set `headerBytes`:
 
@@ -57,4 +59,4 @@ For example, `adapter: { name: 'auto', options: { maxBytes: 8388608, maxMessages
 
 ## Deployment assets
 
-The build includes `dist/wasm-kernel/`, and transport uses `ws-worker.js`. Make sure your bundler and web server preserve and serve Worker and WASM assets, including when using a custom `kernelBaseUrl`. See the [WASM reference (Chinese)](../zh/wasm-kernel.md).
+The build includes `dist/wasm-kernel/`, and transport uses `ws-worker.js`. Make sure your bundler and web server preserve and serve Worker and WASM assets, including when using a custom `kernelBaseUrl`.

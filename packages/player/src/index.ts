@@ -4,6 +4,7 @@
  * React/Vue: 见 'player/react' / 'player/vue' 子路径入口。
  */
 
+export { VERSION } from './version';
 export { CKPlayer, createPlayer } from './core/player';
 export { detectCapabilities, detectPlatform, resetCapabilityCache } from './shared/capability';
 export type { CapabilityProfile, PlatformInfo } from './shared/capability';

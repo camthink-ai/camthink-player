@@ -1,5 +1,14 @@
 # API and events
 
+## Library version
+
+Import `VERSION` from `player` to read the library version at runtime. It matches the package's `package.json` version and is independent of the WASM kernel asset version.
+
+```ts
+import { VERSION } from 'player';
+console.log(VERSION);
+```
+
 `createPlayer(options)` returns a `CKPlayer`; `new CKPlayer(options)` is also available.
 
 | Method | Description |

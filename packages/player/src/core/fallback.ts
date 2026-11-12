@@ -84,6 +84,7 @@ export class FallbackMachine {
   private restarts = 0;
   /** 码流级降级只请求一次：declined 后不得重复请求（否则与宿主死循环） */
   private streamFallbackTried = false;
+  private streamFallbackCause: CKErrorCode = 'CODEC_MISMATCH';
 
   get currentTech(): TechKind | null {
     return this.techIndex >= 0 ? this.techChain[this.techIndex] ?? null : null;
@@ -179,6 +180,7 @@ export class FallbackMachine {
   private degradeBeyondTechs(code: CKErrorCode, prevTech: TechKind | null): FsmOutput {
     if (this.codec === 'h265' && this.policy?.allowStreamFallback && !this.streamFallbackTried) {
       this.streamFallbackTried = true;
+      this.streamFallbackCause = code;
       this.state = 'waiting-stream';
       return {
         actions: [{ type: 'request-stream', codec: 'h264' }],
@@ -238,7 +240,7 @@ export class FallbackMachine {
 
   private onStreamDeclined(): FsmOutput {
     if (this.state !== 'waiting-stream') return { actions: [] };
-    return this.degradeBeyondTechs('CODEC_MISMATCH', this.currentTech);
+    return this.degradeBeyondTechs(this.streamFallbackCause, this.currentTech);
   }
 
   private onStall(): FsmOutput {

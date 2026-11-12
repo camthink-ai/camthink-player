@@ -18,12 +18,11 @@ interface ConfigPanelProps {
   cameraHint: string;
   onRefreshCameras: () => void;
   onBegin: () => void;
-  inProgress: boolean;
   channelCount: number;
   onChannelCount: (count: number) => void;
 }
 
-export function ConfigPanel({ cfg, update, devices, cameraHint, onRefreshCameras, onBegin, inProgress, channelCount, onChannelCount }: ConfigPanelProps) {
+export function ConfigPanel({ cfg, update, devices, cameraHint, onRefreshCameras, onBegin, channelCount, onChannelCount }: ConfigPanelProps) {
   const [channelDraft, setChannelDraft] = useState(String(channelCount));
   const commitChannelCount = () => {
     const value = Number(channelDraft);
@@ -81,12 +80,12 @@ export function ConfigPanel({ cfg, update, devices, cameraHint, onRefreshCameras
         <div className="form-grid"><Field label="每 N 帧丢一帧">{number('dropEvery', 0, 10000)}</Field><Field label="N 秒后断线">{number('disconnectAfter', 0, 86400)}</Field></div>
         <p className="field-hint">0 为关闭，仅适用于实时编码源。</p>
       </details>
-      <label className="check"><Checkbox checked={cfg.audio} onCheckedChange={value => update('audio', value === true)} /><span>开启 PCM 测试音</span></label>
+      <label className="check"><Checkbox checked={cfg.audio} onCheckedChange={value => update('audio', value === true)} /><span>开启 PCM 音频</span></label>
       <label className="check"><Checkbox checked={cfg.recordFrames} onCheckedChange={value => update('recordFrames', value === true)} /><span>记录推流端帧元数据</span></label>
       <p className="field-hint">仅限本机测试流，不保存画面或原始码流。</p>
       <Field label="并发路数"><Input type="number" min={1} max={8} step={1} value={channelDraft} onChange={e => setChannelDraft(e.target.value)} onBlur={commitChannelCount} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></Field>
       <p className="field-hint">最多 8 路，使用相同输入配置；高分辨率或 WASM 解码建议先从较少路数开始。</p>
-      <ActionButton className={`primary start${inProgress ? ' in-progress' : ''}`} icon={inProgress ? icons.refreshCw : icons.play} onClick={onBegin}>开始测试</ActionButton>
+      <ActionButton className="primary start" icon={icons.play} onClick={onBegin}>开始测试</ActionButton>
     </div>
   </aside>;
 }

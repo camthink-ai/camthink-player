@@ -18,8 +18,7 @@
  * 但 PTS 打在 30fps 网格上，帧率由 MediaClock 的到达节奏估计兜底。
  */
 
-import type { EncodedFrame, SourceAdapter } from '../shared/types';
-import { isHevcRap } from '../media/nalu';
+import type { EncodedFrame, SourceAdapter } from 'player';
 
 const START_CODE = new Uint8Array([0, 0, 0, 1]);
 const HEADER_LEN = 18;
@@ -92,7 +91,7 @@ export function createLenpfxAdapter(): SourceAdapter {
         codec: 'h265',
         data,
         nalus,
-        keyframe: isHevcRap(nalType),
+        keyframe: nalType >= 16 && nalType <= 23,
         // 头部 [6..10) 的 90kHz PTS = 显示序（解码序即消息到达序，见文件头注释）
         pts90k: ((chunk[6] << 24) | (chunk[7] << 16) | (chunk[8] << 8) | chunk[9]) >>> 0,
         seq: seq++,

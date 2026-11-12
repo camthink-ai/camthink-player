@@ -165,6 +165,7 @@ export class WasmPipeline implements Pipeline {
     switch (ev.ev) {
       case 'configured':
         this.initMs = performance.now() - this.configureStarted;
+        log.info(`kernel configured (${ev.codec}${ev.threads ? `, slice x${ev.threads}` : ', 单线程'}) init=${this.initMs}ms`);
         return;
       case 'decode-done':
         // 信用释放：立即补发等待队列的队首

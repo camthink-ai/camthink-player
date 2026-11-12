@@ -30,6 +30,7 @@ import { detectCapabilities, type CapabilityProfile } from '../shared/capability
 import { WsTransport } from '../transport/ws';
 import { RenderTargetManager } from '../render/render-target';
 import type { Pipeline, PipelineContext } from '../pipeline/types';
+import type { WasmKernelOptions } from '../wasm/kernel-client';
 import { MsePipeline } from '../pipeline/mse-pipeline';
 import { WebCodecsPipeline } from '../pipeline/webcodecs-pipeline';
 import { WasmPipeline } from '../pipeline/wasm-pipeline';
@@ -55,7 +56,7 @@ export class CKPlayer {
   private readonly policy: FallbackPolicy;
   private sourceRef: CKSource | null = null;
   private mode: PlayMode = 'live';
-  private readonly wasmOptions: { baseUrl?: string } | undefined;
+  private readonly wasmOptions: WasmKernelOptions | undefined;
   private audio: PcmAudioChannel | null = null;
   private audioSyncMaxDriftMs: number | null = null;
   private talker: AudioTalker | null = null;
@@ -89,7 +90,9 @@ export class CKPlayer {
       maxInternalRestarts: 3,
       ...opts.fallback,
     };
-    this.wasmOptions = opts.wasm ? { baseUrl: opts.wasm.kernelBaseUrl } : undefined;
+    this.wasmOptions = opts.wasm
+      ? { baseUrl: opts.wasm.kernelBaseUrl, threads: opts.wasm.threads }
+      : undefined;
     setLogLevel(opts.logLevel ?? 'warn');
   }
 

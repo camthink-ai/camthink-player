@@ -3,7 +3,6 @@ import { nalCodecHint, scanAnnexBNalus } from '../media/nalu';
 import { avccToAnnexB, concatBytes } from './base';
 import { createAnnexbAdapter } from './annexb';
 import { createAvccAdapter } from './avcc';
-import { createLenpfxAdapter, isLenpfxMessage } from './lenpfx';
 
 /** Automatic detection is limited to formats with verifiable signatures. */
 export interface AutoAdapterOptions {
@@ -33,7 +32,7 @@ export function createAutoAdapter(options: AutoAdapterOptions = {}): SourceAdapt
       size += chunk.length;
       const kind = detect(messages);
       if (!kind) return [];
-      selected = kind === 'avcc' ? createAvccAdapter() : kind === 'lenpfx' ? createLenpfxAdapter() : createAnnexbAdapter();
+      selected = kind === 'avcc' ? createAvccAdapter() : createAnnexbAdapter();
       const buffered = messages;
       messages = [];
       size = 0;
@@ -57,9 +56,7 @@ function hasParameterSet(data: Uint8Array): boolean {
   return scanAnnexBNalus(data).some(n => n.payloadLen > 0 && nalCodecHint(n.rawHeader) !== null);
 }
 
-function detect(messages: Uint8Array[]): 'avcc' | 'annexb' | 'lenpfx' | null {
-  // Hailo 系长度前缀私有封装：magic + 尾部闭合特征唯一，优先判定
-  if (messages.some(m => isLenpfxMessage(m))) return 'lenpfx';
+function detect(messages: Uint8Array[]): 'avcc' | 'annexb' | null {
   // A subscription can start between keyframes, so the first complete AVCC
   // message may not contain parameter sets. Check later messages as well.
   for (const message of messages) {

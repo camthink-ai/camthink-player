@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Icon } from '@iconify/react';
 import { ActionButton } from '@/components/ActionButton';
 import { icons } from '@/lib/icons';
@@ -30,12 +30,25 @@ const SPEEDS = [.5, 1, 2, 4] as const;
 
 export function ViewerPanel({ viewRef, extraViews, channelCount, channels, state, stats, tech, mode, timeline, elapsed, talking, onPauseResume, onStop, onSnapshot, onTalk, onSeek, onSetSpeed }: ViewerPanelProps) {
   const [selected, setSelected] = useState(1);
+  const viewerRef = useRef<HTMLElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   useEffect(() => { setSelected(current => current > channelCount ? 1 : current); }, [channelCount]);
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreen(document.fullscreenElement === viewerRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement === viewerRef.current) await document.exitFullscreen();
+      else await viewerRef.current?.requestFullscreen();
+    } catch (error) { console.error('切换全屏失败', error); }
+  };
   const runtime = `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`;
   const selectedState = selected === 1 ? state : channels[selected]?.state ?? 'idle';
   const selectedTech = selected === 1 ? tech : channels[selected]?.tech;
   const live = selectedState === 'playing';
-  return <section className={`panel viewer${channelCount === 1 ? ' single-view' : ''}`}>
+  return <section ref={viewerRef} className={`panel viewer${channelCount === 1 ? ' single-view' : ''}`}>
     <div className="panel-heading">
       <div><span className="heading-icon"><Icon icon={icons.monitor} /></span><h2>实时预览</h2><span className="live-tag"><i /> {live ? 'LIVE' : 'PREVIEW'}</span></div>
       <div className="viewer-meta"><span>第 {selected} 路</span><b>/</b><span>{selectedTech?.toUpperCase() || '--'}</span>{selected === 1 && <><b>/</b><span>{stats?.codec?.toUpperCase() || '--'}</span></>}</div>
@@ -67,6 +80,7 @@ export function ViewerPanel({ viewRef, extraViews, channelCount, channels, state
         <div className="control-divider" />
         <ActionButton icon={icons.camera} onClick={onSnapshot}>截图</ActionButton>
         <ActionButton icon={icons.mic} onClick={onTalk}>{talking ? '停止对讲' : '开始对讲'}</ActionButton>
+        <ActionButton icon={fullscreen ? icons.minimize : icons.maximize} onClick={toggleFullscreen} aria-label={fullscreen ? '退出全屏' : '全屏'} title={fullscreen ? '退出全屏' : '全屏'} />
       </div>
       <div className="runtime"><span>运行时间</span><strong>{runtime}</strong></div>
     </div>

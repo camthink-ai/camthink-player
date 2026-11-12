@@ -6,7 +6,11 @@
  *   Decode(handle, ptr, size) → 同步触发全局
  *     thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC)   新内核：平面指针+stride
  *     thread_callback(dataPtr, w, h)                              旧内核：已打包连续 YUV
+ *   FFMpegSetThreads(n)（仅 decoder-mt）→ Create 前 slice threading 线程数
  *   FFMpegContextDestroy(handle) / av_malloc / av_free
+ *
+ * 双内核：configure 带 threads>1 且 SharedArrayBuffer 可用（页面跨域隔离）时
+ * 加载 decoder-mt（pthread + slice threading），否则回退 decoder（单线程）。
  *
  * 输出优化：worker 对每个平面只做一次行拷贝（源带 stride 对齐，目标紧致排列）
  * 直接写入 transferable 缓冲；旧实现为 glue 打包 + worker 再合并的双份全帧拷贝。
@@ -15,12 +19,28 @@
 /* eslint-disable no-undef */
 
 // 资产版本（与 kernel-client.ts 的 KERNEL_VERSION 保持同步，升级时防旧缓存）
-var ASSET_VER = '1.0.9';
+var ASSET_VER = '1.2.0';
+
+/* pthread 委派：decoder-mt 胶水以 new Worker(<本脚本URL>, {name:'em-pthread'})
+ * 再入本文件充当 pthread 池 worker——此时只加载同一份胶水，由胶水的
+ * ENVIRONMENT_IS_PTHREAD 分支接管 onmessage；下方命令协议绝不能安装
+ * （否则池 worker 装上本协议，emscripten 的池握手（cmd:1/3）永不完成 = 死锁）。 */
+if (self.name === 'em-pthread') {
+  // 崩溃诊断：池 worker 内的未捕获错误默认丢失堆栈，转发到 console（--enable-logging 可见）
+  self.addEventListener('error', function (ev) {
+    console.error('PTHREAD_CRASH', String((ev.error && ev.error.stack) || ev.message || ev));
+  });
+  importScripts(new URL('decoder-mt.js?v=' + ASSET_VER, self.location.href).href);
+} else {
+(function () {
 
 var pendingSeq = 0;
 var frameCallback = null;
 var ready = false;
 var pending = []; // runtime 异步初始化：postRun 前缓存的 configure/decode
+var baseUrl = ''; // 'load' 时记录，首次 configure 按线程需求选内核
+var kernelKind = ''; // '' 未加载 / 'st' / 'mt'
+var threadsWanted = 0;
 
 // YUV 缓冲回收池：主线程画完帧后把 transferable 缓冲寄回复用，
 // 消除 ~1.4MB/帧（720p）的持续分配 → 主线程/worker 的 GC 压力是背压误触发的主因之一。
@@ -30,8 +50,9 @@ var yuvPool = [];
 
 /** 逐行拷贝一个平面进合并缓冲（源行距 stride 含对齐填充，目标按紧致宽度排列）。 */
 function copyPlaneRows(dst, dstOff, srcPtr, w, h, stride) {
+  var heap = self.HEAPU8;
   for (var row = 0; row < h; row++) {
-    dst.set(HEAPU8.subarray(srcPtr, srcPtr + w), dstOff);
+    dst.set(heap.subarray(srcPtr, srcPtr + w), dstOff);
     srcPtr += stride;
     dstOff += w;
   }
@@ -39,7 +60,7 @@ function copyPlaneRows(dst, dstOff, srcPtr, w, h, stride) {
 
 // 全局输出回调：由内核胶水内联调用（平面数据仅在本回调执行期间有效）。
 // 两种 ABI 按位置区分：新内核 7 参平面指针 + stride；旧内核 3 参 (dataPtr, w, h)。
-self.thread_callback = function () {
+self.kernel_frame_out = function () {
   if (!frameCallback) return;
   var width, height, yLen, uvLen, merged;
   if (arguments.length >= 7) {
@@ -73,8 +94,8 @@ function takeBuffer(total) {
   return new Uint8Array(total);
 }
 
-var Module = undefined; // 不预定义：保持胶水原生初始化路径（资产同目录自动定位）
-var HEAPU8 = null;
+// Module/HEAPU8 由胶水经 importScripts 挂到全局（self.Module / self.HEAPU8）；
+// IIFE 内不得再声明同名 var 遮蔽，全部经 self.* 访问。
 var api = null;
 var handle = 0;
 var codecType = -1;
@@ -85,48 +106,33 @@ function post(ev, transfer) {
 
 function ensureApi() {
   if (api) return;
+  var m = self.Module;
   api = {
-    create: Module.cwrap('FFMpegContextCreate', 'number', ['number', 'number', 'number']),
-    destroy: Module.cwrap('FFMpegContextDestroy', 'number', ['number']),
-    decode: Module.cwrap('Decode', 'number', ['number', 'number', 'number']),
-    malloc: Module._av_malloc,
-    free: Module._av_free,
+    create: m.cwrap('FFMpegContextCreate', 'number', ['number', 'number', 'number']),
+    destroy: m.cwrap('FFMpegContextDestroy', 'number', ['number']),
+    decode: m.cwrap('Decode', 'number', ['number', 'number', 'number']),
+    malloc: m._av_malloc,
+    free: m._av_free,
   };
-  // 新版胶水将 HEAPU8 作为全局（importScripts 同作用域）而非 Module 属性导出；
-  // 仅当 Module 上显式存在时才覆盖，避免 undefined 覆盖有效全局。
-  if (Module.HEAPU8) HEAPU8 = Module.HEAPU8;
+  // 多线程内核导出的线程配置（ST 内核无此符号，不 cwrap）
+  if (typeof m._FFMpegSetThreads === 'function') {
+    api.setThreads = m.cwrap('FFMpegSetThreads', 'number', ['number']);
+  }
+  // 旧版胶水把 HEAPU8 挂在 Module 上；新版为全局 var（self.HEAPU8），此处同步兼容
+  if (m.HEAPU8 && !self.HEAPU8) self.HEAPU8 = m.HEAPU8;
 }
 
 self.onmessage = function (e) {
   var msg = e.data || {};
   switch (msg.cmd) {
     case 'load': {
-      var base = msg.baseUrl || '';
+      baseUrl = msg.baseUrl || '';
       frameCallback = function (yuv, width, height, seq) {
         post(
           { ev: 'frame', seq: seq, width: width, height: height, yuv: yuv.buffer },
           [yuv.buffer]
         );
       };
-      // 主导 wasm 定位：locateFile 指向内核目录绝对地址（胶水自行流式加载，
-      // 服务器需为 .wasm 提供 application/wasm 且 no-store）。
-      // 就绪判定：轮询导出函数（胶水异步初始化）。
-      (function () {
-        try {
-          self.Module = {
-            locateFile: function (p) {
-              return base + p;
-            },
-            printErr: function (t) {
-              post({ ev: 'log', line: String(t) });
-            },
-          };
-          importScripts(base + 'decoder.js?v=' + ASSET_VER);
-          waitForRuntime();
-        } catch (err) {
-          post({ ev: 'load-error', message: String((err && err.stack) || err) });
-        }
-      })();
       break;
     }
     case 'recycle': {
@@ -134,7 +140,18 @@ self.onmessage = function (e) {
       if (msg.yuv && yuvPool.length < YUV_POOL_MAX) yuvPool.push(msg.yuv);
       break;
     }
-    case 'configure':
+    case 'configure': {
+      // 首次 configure 决定内核形态：多线程内核（pthread + slice threading）仅在
+      // 页面跨域隔离（SharedArrayBuffer 可用）且请求线程数 >1 时加载，否则回退 ST。
+      threadsWanted = Math.max(0, Number(msg.threads) || 0);
+      if (!kernelKind) loadKernel(threadsWanted > 1);
+      if (!ready) {
+        pending.push(msg);
+        return;
+      }
+      handleReady(msg);
+      break;
+    }
     case 'decode':
     case 'destroy': {
       if (!ready) {
@@ -149,6 +166,33 @@ self.onmessage = function (e) {
       break;
   }
 };
+
+/** 按需加载内核并启动就绪轮询；SAB 不可用时自动回退单线程内核。 */
+function loadKernel(wantsMt) {
+  var useMt = wantsMt && typeof SharedArrayBuffer !== 'undefined';
+  if (wantsMt && !useMt) {
+    post({ ev: 'log', line: 'SharedArrayBuffer 不可用（页面未跨域隔离），回退单线程内核' });
+  }
+  // 主导 wasm 定位：locateFile 指向内核目录绝对地址（胶水自行流式加载，
+  // 服务器需为 .wasm 提供 application/wasm 且 no-store）。
+  try {
+    self.Module = {
+      locateFile: function (p) {
+        return baseUrl + p;
+      },
+      printErr: function (t) {
+        post({ ev: 'log', line: String(t) });
+      },
+    };
+    var name = useMt ? 'decoder-mt.js' : 'decoder.js';
+    importScripts(baseUrl + name + '?v=' + ASSET_VER);
+    kernelKind = useMt ? 'mt' : 'st';
+  } catch (err) {
+    post({ ev: 'load-error', message: String((err && err.stack) || err) });
+    return;
+  }
+  waitForRuntime();
+}
 
 /** 运行时就绪判定：导出函数可用（兼容同步/异步实例化）后冲刷 fetch 窗口期到达的全部命令。 */
 function waitForRuntime() {
@@ -182,6 +226,12 @@ function handleReady(msg) {
       codecType = msg.codec === 'h265' ? 3 : 0;
       var w = msg.width || 1920;
       var h = msg.height || 1080;
+      var threads = 0;
+      if (kernelKind === 'mt' && threadsWanted > 1 && typeof self.Module._FFMpegSetThreads === 'function') {
+        // 池深（PTHREAD_POOL_SIZE）是硬上界，超出会死锁
+        threads = Math.min(threadsWanted, 6);
+        api.setThreads(threads);
+      }
       if (handle) api.destroy(handle);
       handle = w;
       var ret = api.create(w, h, codecType);
@@ -189,7 +239,7 @@ function handleReady(msg) {
         post({ ev: 'error', code: 'CONFIGURE_FAILED', detail: ret });
         return;
       }
-      post({ ev: 'configured', codec: msg.codec, width: w, height: h });
+      post({ ev: 'configured', codec: msg.codec, width: w, height: h, threads: threads });
       break;
     }
     case 'decode': {
@@ -225,12 +275,20 @@ function handleReady(msg) {
       }
       var ret = -1;
       try {
-        if (!HEAPU8) {
+        if (!self.HEAPU8) {
           post({ ev: 'error', code: 'MALLOC_FAILED', detail: 'HEAPU8 not ready' });
           return;
         }
-        HEAPU8.set(framed, ptr);
-        ret = api.decode(handle, ptr, framed.length);
+        self.HEAPU8.set(framed, ptr);
+        try {
+          ret = api.decode(handle, ptr, framed.length);
+        } catch (ex) {
+          // 线程栈溢出等 wasm 异常在此捕获（worker 间 ErrorEvent 不携带堆栈）
+          console.error('DECODE_THROW', String((ex && ex.stack) || ex).slice(0, 1800));
+          post({ ev: 'decode-error', seq: msg.seq, ret: -999 });
+          post({ ev: 'decode-done', seq: msg.seq });
+          break;
+        }
       } finally {
         api.free(ptr);
       }
@@ -255,4 +313,7 @@ function handleReady(msg) {
     default:
       break;
   }
+}
+
+})();
 }

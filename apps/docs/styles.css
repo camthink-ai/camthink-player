@@ -1,0 +1,25 @@
+:root { --rp-c-brand: #287a61; --rp-c-brand-light: #399875; --rp-c-brand-dark: #1d624d; }
+.rp-home-hero { max-width: 76rem; margin: 5.5rem auto 4.5rem; gap: 3rem; align-items: center; }
+.rp-home-hero__container { gap: 1.6rem; }
+.rp-home-hero__badge { background: #e8f5ee; color: #28634d; border-color: #cde7d8; font-size: .75rem; letter-spacing: .08em; }
+.rp-home-hero__title { font-size: clamp(3.5rem, 6vw, 5.2rem); letter-spacing: -.055em; line-height: 1; }
+.rp-home-hero__title-brand { background: none !important; -webkit-text-fill-color: initial !important; color: #163c35; }
+.rp-home-hero__subtitle { font-size: clamp(1.7rem, 3vw, 2.6rem); font-weight: 600; letter-spacing: -.04em; margin-top: 1.1rem; }
+.rp-home-hero__tagline { max-width: 34rem; line-height: 1.9; font-size: 1.05rem; }
+.rp-home-hero__image { flex: 1.15; max-width: 48%; }
+.rp-home-hero__image-img { width: 100%; height: auto; filter: drop-shadow(0 22px 30px rgba(19, 52, 49, .14)); }
+.rp-home-feature { max-width: 74rem; padding: 0 2rem 4rem; gap: 0; }
+.rp-home-feature__item--span-4 { width: 33.333%; }
+.rp-home-feature__card { background: transparent; border: 0; border-radius: 0; border-top: 1px solid var(--rp-c-divider-light); padding: 2rem 2rem 1rem 0; backdrop-filter: none; }
+.rp-home-feature__title { font-size: 1.05rem; }
+.rp-home-feature__detail { line-height: 1.8; }
+.dark .rp-home-hero__title-brand { color: #b9f1d8; }
+.dark .rp-home-hero__badge { background: #193b31; color: #afe6cd; border-color: #315c4a; }
+@media (max-width: 1000px) { .rp-home-hero { margin: 2.5rem auto 3rem; gap: 2rem; } .rp-home-hero__image { max-width: min(80%, 430px); } .rp-home-hero__tagline { margin: 0 auto; } }
+@media (max-width: 700px) { .rp-home-hero { padding: 1rem 1.5rem; } .rp-home-feature { padding: 0 1.5rem 3rem; } .rp-home-feature__item--span-4 { width: 100%; } .rp-home-feature__card { padding: 1.5rem 0; } }
+.rp-home-hero__title-brand { color: #163c35 !important; -webkit-text-fill-color: #163c35 !important; }
+.dark .rp-home-hero__title-brand { color: #b9f1d8 !important; -webkit-text-fill-color: #b9f1d8 !important; }
+.rp-home-hero .rp-button--brand { background: #205f4d !important; color: #fff; }
+.rp-home-hero .rp-button--brand:hover { background: #174b3d !important; opacity: 1; }
+/* Keep the decorative background from extending the page beyond the viewport. */
+.rp-home-background { max-height: 100vh; }

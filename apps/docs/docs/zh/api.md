@@ -1,5 +1,14 @@
 # API 与事件
 
+## 库版本
+
+从 `player` 导入 `VERSION` 可读取当前播放器库的版本字符串；其值与包的 `package.json` 一致，与 WASM 内核资产版本独立。
+
+```ts
+import { VERSION } from 'player';
+console.log(VERSION);
+```
+
 ## 实例方法
 
 `createPlayer(options)` 返回 `CKPlayer`；也可以使用 `new CKPlayer(options)`。

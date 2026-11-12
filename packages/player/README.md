@@ -13,14 +13,24 @@ const player = createPlayer({ latency: 'balanced' }).attach('#player');
 player.on('stats', (stats) => console.log(stats.fps));
 await player.play({
   transport: { type: 'ws', url: 'wss://example.com/stream' },
-  adapter: 'annexb',
 });
 
 // 不再使用时释放资源
 player.destroy();
 ```
 
-页面需提供 `id="player"` 的容器。根据实际流格式选择 `annexb`、`avcc`、`neoruntime`、`ne301` 或 `auto` 适配器；React 和 Vue 集成分别通过 `player/react` 和 `player/vue` 引入。
+页面需提供 `id="player"` 的容器。未指定 `adapter` 时默认使用 `auto` 自动识别；已知流格式时可显式选择 `annexb` 或 `avcc`。设备私有协议可通过自定义适配器工厂接入。React 和 Vue 集成分别通过 `player/react` 和 `player/vue` 引入。
+
+## 版本
+
+播放器库的版本以本目录 `package.json` 的 `version` 为准，也可在运行时读取：
+
+```ts
+import { VERSION } from 'player';
+console.log(VERSION); // 例如：0.1.0
+```
+
+版本采用语义化版本号 `主版本.次版本.修订号`。当前处于 `0.x` 初始开发阶段，次版本可能包含不兼容变更；兼容的修复递增修订号。发布版本时更新 `package.json` 和 [CHANGELOG](CHANGELOG.md)，重新构建并验证；WASM 内核的资产版本独立维护，不等同于库版本。当前包仍为私有包。
 
 ## 开发与文档
 

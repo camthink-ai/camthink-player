@@ -8,11 +8,11 @@ import { createLogger } from '../shared/log';
 const log = createLogger('wasm');
 
 /** 资产版本（与 kernel-worker.js 的 ASSET_VER 同步；升级即破缓存） */
-const KERNEL_VERSION = '1.0.9';
+const KERNEL_VERSION = '1.2.0';
 
 export type KernelEvent =
   | { ev: 'loaded' }
-  | { ev: 'configured'; codec: VideoCodec }
+  | { ev: 'configured'; codec: VideoCodec; threads?: number }
   | { ev: 'frame'; seq: number; width: number; height: number; yuv: ArrayBuffer }
   | { ev: 'decode-done'; seq: number; decodeMs?: number }
   | { ev: 'decode-error'; seq: number; ret: number }
@@ -23,6 +23,26 @@ export type KernelEvent =
 export interface WasmKernelOptions {
   /** 内核资产基址（decoder.js/decoder.wasm 所在目录，以 / 结尾）；默认随包 dist/wasm-kernel/ */
   baseUrl?: string;
+  /**
+   * 解码线程数：0=单线程内核；>1 且页面跨域隔离（SharedArrayBuffer 可用）时
+   * 加载多线程内核（FFmpeg slice threading，单帧内并行、不加帧延迟）。
+   * 默认自动：隔离环境取 min(4, 逻辑核数-1) 且 ≥2，非隔离环境 0。
+   */
+  threads?: number;
+}
+
+/** 多线程内核线程数上限（worker 侧 PTHREAD_POOL_SIZE=6 的安全余量） */
+const MAX_THREADS = 4;
+
+function autoThreads(): number {
+  try {
+    if (typeof SharedArrayBuffer === 'undefined') return 0;
+    if (typeof crossOriginIsolated !== 'undefined' && !crossOriginIsolated) return 0;
+    const cores = navigator.hardwareConcurrency || 4;
+    return Math.max(2, Math.min(MAX_THREADS, cores - 1));
+  } catch {
+    return 0;
+  }
 }
 
 export class WasmKernelClient {
@@ -35,6 +55,8 @@ export class WasmKernelClient {
   private roundTripTotalMs = 0;
   private peakOutstanding = 0;
   private loadFailed = false;
+  /** 最近一次 configure 请求的线程数（0=单线程） */
+  private threads = 0;
 
   constructor(
     private readonly opts: WasmKernelOptions,
@@ -44,6 +66,11 @@ export class WasmKernelClient {
   /** 进行中的解码数。 */
   get inFlight(): number {
     return this.outstanding;
+  }
+
+  /** 最近一次 configure 请求的线程数（0=单线程内核）。 */
+  get configuredThreads(): number {
+    return this.threads;
   }
 
   get timings() {
@@ -93,10 +120,15 @@ export class WasmKernelClient {
     }
   }
 
-  configure(codec: VideoCodec, width?: number, height?: number): boolean {
+  configure(codec: VideoCodec, width?: number, height?: number, threads?: number): boolean {
     const worker = this.ensureWorker();
     if (!worker) return false;
-    worker.postMessage({ cmd: 'configure', codec, width, height });
+    const clamp = (n: number) => Math.max(0, Math.min(MAX_THREADS, n));
+    const wanted = threads !== undefined
+      ? clamp(threads)
+      : this.opts.threads !== undefined ? clamp(this.opts.threads) : autoThreads();
+    this.threads = wanted;
+    worker.postMessage({ cmd: 'configure', codec, width, height, threads: wanted });
     return true;
   }
 

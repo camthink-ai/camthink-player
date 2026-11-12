@@ -5,8 +5,10 @@ import { MetricsPanel } from '@/components/MetricsPanel';
 import { TopBar } from '@/components/TopBar';
 import { ViewerPanel } from '@/components/ViewerPanel';
 import { DevicePanel } from '@/components/DevicePanel';
+import { AdvancedPanel, type AdvancedConfig } from '@/components/AdvancedPanel';
 import { createDefaultConfig, stateLabels } from '@/config';
 import { HevcJsExperimental } from '@/lib/hevcjs-player';
+import { createPlaygroundAdapter } from '@/lib/playground-adapter';
 import { loadPlayer, type PlayerModule, type PlayerTimeline } from '@/lib/player';
 import { errText } from '@/lib/utils';
 import { LogCenter } from '@/LogCenter';
@@ -23,7 +25,6 @@ export function App() {
   const [devices, setDevices] = useState<string[]>([]);
   const [cameraHint, setCameraHint] = useState('正在查找摄像头…');
   const [state, setState] = useState<TestbedState>('idle');
-  const [starting, setStarting] = useState(false);
   const [stats, setStats] = useState<CKStats | null>(null);
   const [first, setFirst] = useState<number | null>(null);
   const [tech, setTech] = useState<TechDisplay>('auto');
@@ -33,7 +34,10 @@ export function App() {
   const [timeline, setTimeline] = useState<PlayerTimeline | null>(null);
   const [channelCount, setChannelCount] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarTab, setSidebarTab] = useState<'config' | 'metrics' | 'device'>('config');
+  const [sidebarTab, setSidebarTab] = useState<'config' | 'metrics' | 'advanced'>('config');
+  const [advanced, setAdvanced] = useState<AdvancedConfig>(() => ({ audioUrl: `${proto}//${window.location.host}/audio/stream`, audioRate: '48000', sync: true, maxDrift: '150', talkUrl: `${proto}//${window.location.host}/audio/talk`, talkRate: '48000', talkChunk: '100', reconnectDelay: '1000', reconnectMaxDelay: '10000', reconnectJitter: '300', reconnectWindow: '300000', reconnectAttempts: '10', reconnectNormal: query.get('reconnect') === '1', allowStreamFallback: true, allowWasmFallback: true, maxRestarts: '3', wasmThreads: '0' }));
+  const [startError, setStartError] = useState('');
+  const updateAdvanced = <K extends keyof AdvancedConfig>(key: K, value: AdvancedConfig[K]) => setAdvanced(current => ({ ...current, [key]: value }));
   const [channels, setChannels] = useState<Record<number, { state: string; tech?: string; fps?: number; renderedFps?: number; error?: string }>>({});
   const extraPlayers = useRef<CKPlayer[]>([]);
   const extraViews = useRef<Record<number, HTMLDivElement | null>>({});
@@ -83,7 +87,6 @@ export function App() {
 
   function stop() {
     generation.current++;
-    setStarting(false);
     hevcjs.current?.destroy();
     hevcjs.current = null;
     const old = instance.current;
@@ -99,8 +102,14 @@ export function App() {
   }
 
   async function begin() {
+    setStartError('');
     let url: URL;
     try {
+      for (const [name, value, min] of [['音频采样率', advanced.audioRate, 1], ['同步阈值', advanced.maxDrift, 0], ['重连初始延迟', advanced.reconnectDelay, 0], ['重连最大延迟', advanced.reconnectMaxDelay, 0], ['重连随机抖动', advanced.reconnectJitter, 0], ['重试窗口', advanced.reconnectWindow, 1], ['最大重试次数', advanced.reconnectAttempts, 0], ['最大重启次数', advanced.maxRestarts, 0], ['WASM 线程数', advanced.wasmThreads, 0]] as const) {
+        if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < min) throw Error(`${name}须为不小于 ${min} 的整数`);
+      }
+      if (Number(advanced.reconnectMaxDelay) < Number(advanced.reconnectDelay)) throw Error('重连最大延迟不能小于初始延迟');
+      if (cfg.audio && !['ws:', 'wss:'].includes(new URL(advanced.audioUrl).protocol)) throw Error('请输入有效的音频 WebSocket 地址');
       if (cfg.source !== 'dump' && cfg.mode === 'playback') throw Error('实时编码源不支持回放，请选择裸流输入');
       if (cfg.source === 'camera' && !cfg.device.trim()) throw Error('请选择摄像头名称');
       if (cfg.source === 'dump' && (!/^\d+$/.test(cfg.headerBytes) || Number(cfg.headerBytes) > 65536)) throw Error('帧头字节数须为 0 至 65536 的整数');
@@ -113,12 +122,10 @@ export function App() {
         url.searchParams.set('adapter', cfg.adapter === 'auto' ? 'annexb' : cfg.adapter);
         if (cfg.mode === 'playback') url.searchParams.set('mode', 'playback'); else url.searchParams.delete('mode');
       }
-    } catch (e) { log(errText(e), 'error'); return; }
+    } catch (e) { setStartError(errText(e)); log(errText(e), 'error'); return; }
     const pending = ++generation.current;
-    setStarting(true);
-    let createPlayer: PlayerModule['createPlayer'];
-    try { ({ createPlayer } = await loadPlayer()); } catch (e) { log(`播放器加载失败：${errText(e)}`, 'error'); return; }
-    finally { if (pending === generation.current) setStarting(false); }
+    let playerModule: PlayerModule;
+    try { playerModule = await loadPlayer(); } catch (e) { log(`播放器加载失败：${errText(e)}`, 'error'); return; }
     if (pending !== generation.current) return;
     stop();
     capture.current = null;
@@ -144,8 +151,9 @@ export function App() {
           ? { name: cfg.adapter, options: { headerBytes: Number(cfg.headerBytes) } }
           : { name: cfg.adapter };
       }
-      const mod = await loadPlayer();
-      const adapter = mod.createBuiltinAdapter(adapterSpec);
+      const adapter = adapterSpec.name === 'lenpfx' || adapterSpec.name === 'auto'
+        ? createPlaygroundAdapter(() => playerModule.createAutoAdapter(), adapterSpec.name, Number(adapterSpec.options?.headerBytes ?? 0))
+        : playerModule.createBuiltinAdapter(adapterSpec);
       if (!adapter) { log(`适配器不可用：${adapterSpec.name}`, 'error'); return; }
       const ctl = new HevcJsExperimental(view.current!, url.toString(), adapter, {
         onState: s => {
@@ -167,10 +175,13 @@ export function App() {
       return;
     }
 
-    const adapter = cfg.source === 'dump' && Number(cfg.headerBytes) > 0
-      ? { name: cfg.adapter, options: { headerBytes: Number(cfg.headerBytes) } }
-      : cfg.adapter;
-    const p = createPlayer({ latency: cfg.latency, logLevel: 'debug', ...(cfg.tech === 'auto' ? {} : { fallback: { techChain: [cfg.tech] } }) }).attach(view.current!);
+    const headerBytes = cfg.source === 'dump' ? Number(cfg.headerBytes) : 0;
+    const adapter = cfg.adapter === 'auto' || cfg.adapter === 'lenpfx'
+      ? async () => createPlaygroundAdapter(() => playerModule.createAutoAdapter(), cfg.adapter as 'auto' | 'lenpfx', headerBytes)
+      : headerBytes > 0 ? { name: cfg.adapter, options: { headerBytes } } : cfg.adapter;
+    const playerOptions = { latency: cfg.latency, logLevel: 'debug' as const, fallback: { allowStreamFallback: advanced.allowStreamFallback, allowQualityFallback: advanced.allowWasmFallback, maxInternalRestarts: Number(advanced.maxRestarts), ...(cfg.tech === 'auto' ? {} : { techChain: [cfg.tech] }) }, wasm: { threads: Number(advanced.wasmThreads) } };
+    const reconnect = { baseDelayMs: Number(advanced.reconnectDelay), maxDelayMs: Number(advanced.reconnectMaxDelay), jitterMs: Number(advanced.reconnectJitter), windowMs: Number(advanced.reconnectWindow), maxAttempts: Number(advanced.reconnectAttempts), reconnectOnNormalClose: advanced.reconnectNormal };
+    const p = playerModule.createPlayer(playerOptions).attach(view.current!);
     instance.current = p;
     p.on('state', s => {
       if (run !== generation.current) return;
@@ -192,13 +203,12 @@ export function App() {
     p.on('request-stream', req => {
       if (run === generation.current) { log(`收到 ${req.codec} 切流请求；测试台未连接真实切流接口，已拒绝。`, 'warning', 'fallback', { codec: req.codec, reason: req.reason }); p.respondStreamChange({ accepted: false }); }
     });
-    const headerBytes = cfg.source === 'dump' ? Number(cfg.headerBytes) : 0;
     records.current.push({ type: 'play-config', time: new Date().toISOString(), data: { source: cfg.source, headerBytes, codec: cfg.source === 'dump' ? 'auto' : cfg.codec, adapter: cfg.adapter, tech: cfg.tech, mode: cfg.mode, width: cfg.width, height: cfg.height, fps: cfg.fps, gop: cfg.gop, dropEvery: cfg.dropEvery, disconnectAfter: cfg.disconnectAfter } } satisfies PlayConfigRecordItem);
     log(`开始测试：${cfg.source} / ${cfg.adapter} / ${cfg.tech} / ${channelCount} 路 / 帧头 ${headerBytes} 字节`);
     for (let channel = 2; channel <= channelCount; channel++) {
       const target = extraViews.current[channel];
       if (!target) continue;
-      const extra = createPlayer({ latency: cfg.latency, logLevel: 'debug', ...(cfg.tech === 'auto' ? {} : { fallback: { techChain: [cfg.tech] } }) }).attach(target);
+      const extra = playerModule.createPlayer(playerOptions).attach(target);
       extraPlayers.current.push(extra);
       const patch = (value: Partial<{ state: string; tech: string; fps: number; renderedFps: number; error: string }>) => {
         if (run === generation.current) setChannels(current => ({ ...current, [channel]: { ...current[channel], ...value, state: value.state ?? current[channel]?.state ?? 'connecting' } }));
@@ -210,15 +220,15 @@ export function App() {
       extra.on('request-stream', () => extra.respondStreamChange({ accepted: false }));
       const extraUrl = new URL(url);
       if (local) extraUrl.searchParams.delete('capture');
-      void extra.play({ transport: { type: 'ws', url: extraUrl.toString(), ...(query.get('reconnect') === '1' ? { reconnect: { reconnectOnNormalClose: true } } : {}) }, adapter, mode: cfg.mode })
+      void extra.play({ transport: { type: 'ws', url: extraUrl.toString(), reconnect }, adapter, mode: cfg.mode })
         .catch(e => { patch({ state: 'error', error: errText(e) }); log(`第 ${channel} 路启动失败：${errText(e)}`, 'error'); });
     }
     try {
       await p.play({
-        transport: { type: 'ws', url: url.toString(), ...(query.get('reconnect') === '1' ? { reconnect: { reconnectOnNormalClose: true } } : {}) },
+        transport: { type: 'ws', url: url.toString(), reconnect },
         adapter,
         mode: cfg.mode,
-        ...(cfg.audio ? { audio: { url: `${proto}//${window.location.host}/audio/stream`, sampleRate: 48000 } } : {}),
+        ...(cfg.audio ? { audio: { url: advanced.audioUrl, sampleRate: Number(advanced.audioRate), sync: advanced.sync ? { maxDriftMs: Number(advanced.maxDrift) } : false as const } } : {}),
       });
     } catch (e) { if (run === generation.current) log(`启动失败：${errText(e)}`, 'error'); }
   }
@@ -240,7 +250,14 @@ export function App() {
     try {
       if (talkingRef.current) { p.stopTalk(); talkingRef.current = false; setTalking(false); log('已停止对讲'); }
       else {
-        await p.startTalk(`${proto}//${window.location.host}/audio/talk`);
+        const talkUrl = new URL(advanced.talkUrl);
+        if (!['ws:', 'wss:'].includes(talkUrl.protocol)) throw Error('请输入有效的对讲 WebSocket 地址');
+        for (const [name, value] of [['对讲采样率', advanced.talkRate], ['对讲分块时长', advanced.talkChunk]] as const) {
+          if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1) throw Error(`${name}须为正整数`);
+        }
+        if (Number(advanced.talkRate) < 8000 || Number(advanced.talkRate) > 96000) throw Error('对讲采样率须为 8000 至 96000 Hz');
+        if (Number(advanced.talkChunk) < 10 || Number(advanced.talkChunk) > 1000) throw Error('对讲分块时长须为 10 至 1000 ms');
+        await p.startTalk(talkUrl.toString(), { sampleRate: Number(advanced.talkRate), chunkMs: Number(advanced.talkChunk) });
         if (instance.current !== p) { p.stopTalk(); return; }
         talkingRef.current = true; setTalking(true); log('已开始对讲');
       }
@@ -254,14 +271,15 @@ export function App() {
         <aside className="work-sidebar" aria-label="测试面板">
           <div className="sidebar-toolbar">
             <div className="sidebar-tabs" aria-label="选择面板" inert={!sidebarOpen}>
-              {([['config', '测试配置'], ['metrics', '实时指标'], ['device', '设备与浏览器']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={sidebarTab === key} onClick={() => setSidebarTab(key)}>{label}</button>)}
+              {([['config', '测试配置'], ['advanced', '高级配置'], ['metrics', '运行状态']] as const).map(([key, label]) => <button type="button" key={key} aria-pressed={sidebarTab === key} onClick={() => setSidebarTab(key)}>{label}</button>)}
             </div>
             <button type="button" className="sidebar-toggle" aria-label={sidebarOpen ? '收起左侧面板' : '展开左侧面板'} aria-expanded={sidebarOpen} title={sidebarOpen ? '收起面板' : '展开面板'} onClick={() => setSidebarOpen(open => !open)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5ZM9 5v14M15.5 9l-3 3 3 3" /></svg></button>
           </div>
           <div className="sidebar-content" inert={!sidebarOpen}>
-          <div hidden={sidebarTab !== 'config'}><ConfigPanel cfg={cfg} update={update} devices={devices} cameraHint={cameraHint} onRefreshCameras={cameras} onBegin={begin} inProgress={starting || !['idle', 'ended', 'error'].includes(state)} channelCount={channelCount} onChannelCount={count => { stop(); setChannelCount(count); }} /></div>
-          <div hidden={sidebarTab !== 'metrics'}><MetricsPanel stats={stats} first={first} /></div>
-          <div hidden={sidebarTab !== 'device'}><DevicePanel /></div>
+          {startError && <p className="start-error" role="alert">启动失败：{startError}</p>}
+          <div hidden={sidebarTab !== 'config'}><ConfigPanel cfg={cfg} update={update} devices={devices} cameraHint={cameraHint} onRefreshCameras={cameras} onBegin={begin} channelCount={channelCount} onChannelCount={count => { stop(); setChannelCount(count); }} /></div>
+          <div hidden={sidebarTab !== 'metrics'} className="status-panels"><MetricsPanel stats={stats} first={first} /><DevicePanel /></div>
+          <div hidden={sidebarTab !== 'advanced'}><AdvancedPanel cfg={advanced} update={updateAdvanced} /></div>
           </div>
         </aside>
         <div className="workspace">

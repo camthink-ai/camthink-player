@@ -40,11 +40,13 @@ await player.play({
 
 ## 适配器
 
+不指定 `adapter` 时默认使用 `auto`。已知码流格式时可以显式指定适配器，避免启动时探测；无法识别或格式有歧义时也应显式指定。
+
 | 名称 | 输入 |
 | --- | --- |
 | `annexb` | H.264/H.265 Annex B，默认支持跨消息重组；`framing: 'message'` 按消息解析。 |
 | `avcc` | 每条消息内的 4 字节大端长度前缀 NALU 序列。 |
-| `auto` | 尝试识别 Annex B 和完整消息 AVCC；存在歧义时请显式指定。 |
+| `auto` | 尝试识别 Annex B 和完整消息 AVCC。 |
 
 如果每条 WebSocket 二进制消息都有固定长度的帧头，可配置 `headerBytes`：
 
@@ -58,4 +60,4 @@ adapter: { name: 'avcc', options: { headerBytes: 18 } }
 
 ## 资源部署
 
-构建时 `dist/wasm-kernel/` 包含 WASM 内核资源，传输还使用 `ws-worker.js`。将应用部署到服务器时，确认打包器保留并正确提供这些资源，尤其是自定义 `kernelBaseUrl` 的场景。详见 [WASM 内核](./wasm-kernel.md)。
+构建时 `dist/wasm-kernel/` 包含 WASM 内核资源，传输还使用 `ws-worker.js`。将应用部署到服务器时，确认打包器保留并正确提供这些资源，尤其是自定义 `kernelBaseUrl` 的场景。

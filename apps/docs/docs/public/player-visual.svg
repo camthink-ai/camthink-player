@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 410" fill="none">
+  <defs><linearGradient id="bg" x1="45" y1="30" x2="450" y2="365" gradientUnits="userSpaceOnUse"><stop stop-color="#273c50"/><stop offset="1" stop-color="#101b2b"/></linearGradient><linearGradient id="screen" x1="97" y1="101" x2="415" y2="295" gradientUnits="userSpaceOnUse"><stop stop-color="#376b78"/><stop offset=".55" stop-color="#1a3f50"/><stop offset="1" stop-color="#182a41"/></linearGradient></defs>
+  <rect x="27" y="32" width="466" height="332" rx="20" fill="url(#bg)" stroke="#547081"/>
+  <path d="M28 81h464" stroke="#526b78"/><circle cx="56" cy="57" r="4" fill="#8ba3a8"/><circle cx="71" cy="57" r="4" fill="#617c83"/><circle cx="86" cy="57" r="4" fill="#617c83"/><text x="118" y="62" fill="#a6bbc0" font-family="monospace" font-size="12" letter-spacing="2">CAMTHINK PLAYER / STREAM</text>
+  <rect x="53" y="103" width="414" height="220" rx="9" fill="url(#screen)"/>
+  <path d="M54 269c66-55 95-65 149-33 44 25 69 15 110-24 47-45 87-50 153-14v125H54z" fill="#244a58"/><path d="M54 291c67-31 102-29 159-1 62 30 100 3 146-20 39-20 73-17 107-4v57H54z" fill="#193847"/>
+  <circle cx="260" cy="208" r="31" fill="#d4f7e8" fill-opacity=".95"/><path d="m254 195 20 13-20 13v-26Z" fill="#173e3d"/>
+  <path d="M76 301h368" stroke="#9cb9b4" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/><path d="M76 301h138" stroke="#a8f2ce" stroke-width="3" stroke-linecap="round"/><circle cx="214" cy="301" r="4" fill="#b8f5d7"/>
+  <rect x="344" y="344" width="133" height="41" rx="8" fill="#dbf5e8"/><circle cx="364" cy="364" r="4" fill="#398c69"/><text x="377" y="369" fill="#285343" font-family="monospace" font-size="12" letter-spacing="1">LIVE STREAM</text>
+</svg>

@@ -58,7 +58,7 @@ export class WsTransport {
     return { descriptor: { name: ref.name, options: ref.options } };
   }
 
-  open(url: string, ref: AdapterRef, opts: WsTransportOptions = {}): void {
+  open(url: string, ref: AdapterRef = 'auto', opts: WsTransportOptions = {}): void {
     if (this.destroyed) return;
     const resolved = this.resolveAdapter(ref);
     const descriptor = 'descriptor' in resolved ? resolved.descriptor : null;

@@ -1,20 +1,25 @@
-# Player 使用文档
-
-Player 是一个无 UI、框架无关的浏览器 H.264/H.265 裸流播放引擎。它通过 WebSocket 接收数据，按浏览器能力选择 WebCodecs、MSE 或 WASM 解码路径；界面由应用自行实现。
-
-当前包仍是工作区内的私有包，包名和品牌名称均可能变化。示例使用源码中的实际包名 `player`，不代表已经发布到 npm。
-
-## 从这里开始
-
-1. [快速开始](./guide.md)：在工作区接入并播放。
-2. [配置与流协议](./configuration.md)：选择适配器、延迟和重连策略。
-3. [API 与事件](./api.md)：控制播放、监听状态和处理降级。
-4. [框架与进阶功能](./integration.md)：React、Vue、回放、音频与排查。
-
-## 技术参考
-
-- [架构设计](./architecture.md)
-- [服务端协议](./server-contract.md)
-- [WASM 内核](./wasm-kernel.md)
-
-技术参考保留原始设计资料，若与当前实现冲突，以使用文档和源码为准。
+---
+pageType: home
+hero:
+  badge: 浏览器视频播放 SDK
+  name: Camthink Player
+  text: 让视频流接入更简单。
+  tagline: 面向 H.264 / H.265 裸流的无界面播放器。连接你的 WebSocket 视频源，用熟悉的方式构建播放体验。
+  image:
+    src: /player-visual.svg
+    alt: Camthink Player 视频播放示意
+  actions:
+    - theme: brand
+      text: 开始使用
+      link: /zh/guide
+    - theme: alt
+      text: 查看 API
+      link: /zh/api
+features:
+  - title: 专注播放，界面由你定义
+    details: 无 UI、框架无关的播放器核心，让你按照产品需要设计控制和交互。
+  - title: 灵活适配视频流
+    details: 通过 WebSocket 接收视频数据，按码流格式配置适配器与播放策略。
+  - title: 从接入到进阶
+    details: 查阅配置、事件与 React / Vue 集成示例，快速完成你的播放场景。
+---
