@@ -41,8 +41,7 @@ docker run --rm -v "<仓库绝对路径>:/workspace" -w /workspace/wasm-kernel-b
 ```bash
 cd wasm-kernel-build
 # 参数：内核目录 AnnexB 测试流 预期帧数（末尾 B 帧重排滞留 ≤8 帧属正常）
-node smoke.cjs ../packages/player/src/wasm-kernel ../tmp/hevcjs/full_qcif_10f.265 10
-node smoke.cjs ../packages/player/src/wasm-kernel ../tmp/hevcjs/bbb1080_singleslice.265 52
+node smoke.cjs ../packages/player/src/wasm-kernel <测试流路径> <预期帧数>
 ```
 
 实测（Node 24 / 本机）：1080p singleslice BBB，SIMD 内核 ~156fps vs 旧标量内核 ~105fps

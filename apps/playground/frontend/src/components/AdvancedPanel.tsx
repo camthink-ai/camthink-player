@@ -37,7 +37,7 @@ export function AdvancedPanel({ cfg, update }: { cfg: AdvancedConfig; update: <K
       {check('allowWasmFallback', '允许自动使用 WASM 软解')}
       <Field label="同路径最大重启次数">{number('maxRestarts', 0)}</Field>
       <Field label="WASM 解码线程数">{number('wasmThreads', 0)}</Field>
-      <p className="field-hint">0 为单线程；多线程需要浏览器支持和跨域隔离。强制指定解码路径时，自动降级选项不改变该路径。切流请求目前由测试台拒绝。HEVC.js 实验路径不使用这些播放器配置。</p>
+      <p className="field-hint">0 为单线程；多线程需要浏览器支持和跨域隔离。强制指定解码路径时，自动降级选项不改变该路径。切流请求目前由测试台拒绝。</p>
     </div>
   </section>;
 }

@@ -60,7 +60,7 @@ export function ConfigPanel({ cfg, update, devices, cameraHint, onRefreshCameras
         <Field label="输入文件名"><Input value={cfg.file} onChange={e => update('file', e.target.value)} placeholder="例如 input.mp4" /></Field>
         <p className="field-hint">文件需放在测试后端的 dumps 目录。</p>
       </>}
-      {cfg.source === 'dump' && <Field label="WebSocket 地址"><Input value={cfg.url} onChange={e => update('url', e.target.value)} spellCheck={false} /></Field>}
+      {cfg.source === 'dump' && <Field label="WebSocket 地址"><Input value={cfg.url} onChange={e => update('url', e.target.value)} placeholder="请输入 ws:// 或 wss:// 地址" spellCheck={false} /></Field>}
       <div className="section-title"><span>02</span> 流参数</div>
       <div className="form-grid">
         {cfg.source !== 'dump' && <Field label="视频编码">{select('codec', codecOptions)}</Field>}
