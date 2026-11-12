@@ -6,3 +6,9 @@ apps/docs/doc_build/
 apps/docs/.rspress/
 tmp/
 wasm-kernel-build/
+
+# 抓流分析转储（重放/分析脚本本身入库）
+apps/playground/backend/.runtime/*.bin
+apps/playground/backend/.runtime/*.hevc
+apps/playground/backend/.runtime/*.yuv
+apps/playground/backend/.runtime/*.txt

@@ -66,6 +66,45 @@ describe('WebCodecs buffering', () => {
     pipeline.suspend();
   });
 
+  it('reorders scrambled decoder output by timestamp (decode-order stream)', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const { pipeline, internal } = makePipeline();
+    internal.ctx2d = {};
+    internal.canvas = {};
+    const render = vi.spyOn(internal, 'renderFrame').mockImplementation(() => undefined);
+    // Hailo 实测解码序槽位：时间戳来回回退（最大 10 槽 ≈ 333ms < 500ms 容忍上限）
+    const slots = [10, 4, 1, 0, 3, 7, 6, 9];
+    const frames = slots.map(s => ({ timestamp: s * 33_000, close: vi.fn() }) as unknown as VideoFrame);
+    frames.forEach(f => internal.enqueueFrame(f));
+    // 有序插入、不清队列、不丢帧
+    const queue = (pipeline as unknown as { presentQueue: { frame: VideoFrame }[] }).presentQueue;
+    expect(queue.map(q => q.frame.timestamp)).toEqual([0, 1, 3, 4, 6, 7, 9, 10].map(s => s * 33_000));
+    expect(frames.every(f => (f.close as ReturnType<typeof vi.fn>).mock.calls.length === 0)).toBe(true);
+    // 到槽后按时间戳顺序呈现
+    for (let i = 0; i < 64; i++) vi.advanceTimersByTime(16);
+    expect(render.mock.calls.map(c => (c[0] as VideoFrame).timestamp))
+      .toEqual([0, 1, 3, 4, 6, 7, 9, 10].map(s => s * 33_000));
+    pipeline.suspend();
+  });
+
+  it('re-anchors only on large timestamp backtracks (stream restart)', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', globalThis);
+    const { pipeline, internal } = makePipeline();
+    internal.ctx2d = {};
+    internal.canvas = {};
+    const a = { timestamp: 1_000_000, close: vi.fn() } as unknown as VideoFrame;
+    const b = { timestamp: 300_000, close: vi.fn() } as unknown as VideoFrame; // 回退 700ms > 500ms
+    internal.enqueueFrame(a);
+    internal.enqueueFrame(b);
+    expect(a.close).toHaveBeenCalledOnce(); // 重新锚定清空旧队列
+    const queue = (pipeline as unknown as { presentQueue: { frame: VideoFrame }[] }).presentQueue;
+    expect(queue).toHaveLength(1);
+    expect(queue[0].frame).toBe(b);
+    pipeline.suspend();
+  });
+
   it('bounds burst backlog and re-buffers after a long interruption', () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', globalThis);

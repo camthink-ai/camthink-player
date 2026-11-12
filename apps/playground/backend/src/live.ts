@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { appendFrame } from './frame-logs.ts';
+import { trackFfmpegChild } from './ffmpeg-pids.ts';
 import { createAuParser, describeAu, wrapAu, type AdapterName, type CodecName } from './annexb.ts';
 
 interface CameraStream { child: ChildProcess; clients: Set<(au: Buffer) => void>; idleTimer?: ReturnType<typeof setTimeout>; }
@@ -26,7 +27,6 @@ function numberParam(params: URLSearchParams, key: string, fallback: number, min
 }
 
 export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: string) {
-  let child: ChildProcess;
   try {
     const source = params.get('source') || 'pattern';
     const codec = (params.get('codec') || 'h264') as CodecName;
@@ -46,7 +46,10 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
       const device = params.get('device');
       if (!device || device.length > 200 || /[\r\n]/.test(device)) throw new Error('camera name required');
       if (process.platform !== 'win32') throw new Error('camera input currently requires Windows DirectShow');
-      input.push('-f', 'dshow', '-i', `video=${device}`);
+      // 必须显式请求采集分辨率：不传时 dshow 用设备默认格式（常见 640x480）采集，
+      // 再被 scale 放大 → "1080p 画质不是 1080p"。固定 30fps 使高分辨率下
+      // ffmpeg 选中 MJPEG（本设备 YUYV 1080p 仅 5fps）；fps 滤镜再换算到目标帧率。
+      input.push('-f', 'dshow', '-framerate', '30', '-video_size', `${width}x${height}`, '-i', `video=${device}`);
     } else {
       const file = params.get('file') || '';
       if (!file || path.basename(file) !== file) throw new Error('file must be a filename in dumps');
@@ -80,13 +83,11 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
     const key = source === 'camera' ? JSON.stringify(args) : null;
     let stream = key ? cameraStreams.get(key) : undefined;
     if (!stream) {
-      child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      children.add(child);
-      child.once('close', () => children.delete(child));
-      stream = { child, clients: new Set() };
-      const current = stream;
+      const current: CameraStream = { child: undefined as never, clients: new Set() };
+      stream = current;
       if (key) cameraStreams.set(key, current);
       let stderr = '';
+      let attempt = 0;
       const closeClients = (reason: string) => {
         if (key && cameraStreams.get(key) === current) cameraStreams.delete(key);
         for (const client of current.clients) {
@@ -94,11 +95,45 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
           if (socket?.readyState === 1) socket.close(1011, reason);
         }
       };
-      const parser = createAuParser(codec, au => { for (const client of current.clients) client(au); });
-      child.stdout!.on('data', chunk => { try { parser.push(chunk); } catch (e) { console.error('[live]', e instanceof Error ? e.message : e); closeClients('stream parse failed'); child.kill(); } });
-      child.stderr!.on('data', data => { stderr = (stderr + data.toString()).slice(-4000); });
-      child.on('error', e => { console.error('[live] FFmpeg:', e.message); closeClients('FFmpeg unavailable'); });
-      child.on('close', code => { if (current.idleTimer) clearTimeout(current.idleTimer); if (key && cameraStreams.get(key) === current) cameraStreams.delete(key); if (current.clients.size) { console.error('[live] FFmpeg exited', code, stderr); closeClients('FFmpeg exited; check server log'); } });
+      // 摄像头独占设备：切换编码参数时旧进程释放 dshow 有延迟，新进程常撞
+      // "Could not run graph (device already in use)"。启动期即失败时退避重试，
+      // 期间不惊动已订阅客户端（同 key 订阅者也继续复用本流对象）。
+      const launch = () => {
+        const spawnedAt = Date.now();
+        const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        current.child = child;
+        children.add(child);
+        child.once('close', () => children.delete(child));
+        trackFfmpegChild(child);
+        const parser = createAuParser(codec, au => { for (const client of current.clients) client(au); });
+        child.stdout!.on('data', chunk => { try { parser.push(chunk); } catch (e) { console.error('[live]', e instanceof Error ? e.message : e); closeClients('stream parse failed'); child.kill(); } });
+        child.stderr!.on('data', data => { stderr = (stderr + data.toString()).slice(-4000); });
+        child.on('error', e => { console.error('[live] FFmpeg:', e.message); closeClients('FFmpeg unavailable'); });
+        child.on('close', code => {
+          if (current.idleTimer) clearTimeout(current.idleTimer);
+          const busy = Boolean(key) && Date.now() - spawnedAt < 3000
+            && /Could not run graph|already in use|I\/O error/i.test(stderr);
+          if (busy && attempt < 5) {
+            attempt += 1;
+            console.error(`[live] camera device busy (attempt ${attempt}/5), retry in ${attempt * 400}ms`);
+            setTimeout(() => {
+              // 重试窗口内客户端已全部离开：放弃并清理映射
+              if (!current.clients.size || (key && cameraStreams.get(key) !== current)) {
+                if (key && cameraStreams.get(key) === current) cameraStreams.delete(key);
+                return;
+              }
+              launch();
+            }, attempt * 400);
+            return;
+          }
+          if (key && cameraStreams.get(key) === current) cameraStreams.delete(key);
+          if (current.clients.size) {
+            console.error('[live] FFmpeg exited', code, stderr);
+            closeClients(busy ? 'camera device busy (in use by another app or stream); stop it and retry' : 'FFmpeg exited; check server log');
+          }
+        });
+      };
+      launch();
     }
     const current = stream;
     if (current.idleTimer) { clearTimeout(current.idleTimer); current.idleTimer = undefined; }

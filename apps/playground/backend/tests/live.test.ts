@@ -22,7 +22,13 @@ test('camera clients share an encoder and reconnect without reopening the device
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   t.after(() => Object.defineProperty(process, 'platform', { value: platform, configurable: true }));
   const children: FakeProcess[] = [];
-  mock.module('node:child_process', { namedExports: { spawn: () => { const child = new FakeProcess(); children.push(child); return child; } } });
+  mock.module('node:child_process', {
+    namedExports: {
+      spawn: () => { const child = new FakeProcess(); children.push(child); return child; },
+      // ffmpeg-pids.ts 的进程收割用到 spawnSync（测试环境无可杀进程，返回空输出即可）
+      spawnSync: () => ({ stdout: '', status: 0 }),
+    },
+  });
   const { startLiveStream } = await import('../src/live.ts');
   const params = new URLSearchParams('source=camera&device=Test+Camera&codec=h264&adapter=annexb');
   const first = new FakeSocket();

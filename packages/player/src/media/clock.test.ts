@@ -9,15 +9,35 @@ describe('MediaClock', () => {
     expect(t0.cto).toBe(0);
     expect(t0.fps).toBe(30); // 默认
 
-    const t1 = clock.next(3600); // 25fps 间隔 → 检测在步进前生效
-    expect(t1.fps).toBe(25);
-    expect(t1.dts).toBe(3000); // 第 1 帧按 30fps 步进后的值
+    const t1 = clock.next(3600); // 25fps 间隔：连续一致门控第 1 个差值，仍按 30fps 步进
+    expect(t1.fps).toBe(30);
+    expect(t1.dts).toBe(3000);
 
-    const t2 = clock.next(7200); // 连续第 2 个有效差值 → 采信 PTS
+    const t2 = clock.next(7200); // 连续第 2 个一致差值 → 帧率交给 PTS，并采信 PTS
     expect(t2.fps).toBe(25);
-    expect(t2.dts).toBe(6600); // 3000 + 90000/25
+    expect(t2.dts).toBe(6000); // 3000 + 90000/30
     expect(t2.ptsRelative).toBe(7200);
-    expect(t2.cto).toBe(600);
+    expect(t2.cto).toBe(1200);
+
+    const t3 = clock.next(10800);
+    expect(t3.fps).toBe(25);
+    expect(t3.dts).toBe(9600); // 6000 + 90000/25
+  });
+
+  it('解码序乱序 PTS（Hailo 形态）→ 帧率交给到达节奏，ptsRelative 用真实值', () => {
+    let t = 0;
+    const clock = new MediaClock({ now: () => t });
+    const slots = [10, 4, 1, 0, 3, 7, 6, 9, 22, 16, 13, 12, 15, 19, 18, 21]; // 实抓到达槽位
+    let last;
+    for (const s of slots) {
+      t += 50; // 20fps 到达节奏（内容实际帧率）
+      last = clock.next(s * 3000);
+    }
+    // 到达序差值正负交错且不一致（+9000→10fps、+12000→8fps）→ 不采信 PTS 帧率
+    expect(last!.fps).toBe(20);
+    // 采信 PTS 粒度（连续 2 个窗口内差值）→ 显示序 PTS 直通
+    expect(last!.ptsRelative).toBe((21 - 10) * 3000);
+    expect(last!.cto).toBe(last!.ptsRelative - last!.dts);
   });
 
   it('无 PTS → 本地 30fps 合成', () => {
@@ -70,9 +90,10 @@ describe('MediaClock', () => {
   it('PTS 差值超出合理窗口（5–60fps）不更新帧率', () => {
     const clock = new MediaClock();
     clock.next(0);
-    clock.next(3600); // 25fps → 已锁定
-    clock.next(3600 + 90000); // 1fps：窗口外
-    const t = clock.next(3600 + 90000 + 3600);
+    clock.next(3600);
+    clock.next(7200); // 连续一致 → 25fps 已锁定
+    clock.next(7200 + 90000); // 1fps：窗口外
+    const t = clock.next(7200 + 90000 + 3600);
     expect(t.fps).toBe(25);
   });
 

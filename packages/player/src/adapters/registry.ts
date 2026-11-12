@@ -2,6 +2,7 @@ import type { AdapterDescriptor, SourceAdapter } from '../shared/types';
 import { createAutoAdapter } from './auto';
 import { createAnnexbAdapter } from './annexb';
 import { createAvccAdapter } from './avcc';
+import { createLenpfxAdapter } from './lenpfx';
 
 export type AdapterFactory = (options?: Record<string, unknown>) => SourceAdapter;
 
@@ -10,6 +11,7 @@ export const BUILTIN_ADAPTERS: Record<string, AdapterFactory> = {
   auto: (options) => createAutoAdapter(options),
   annexb: (options) => createAnnexbAdapter((options ?? {}) as never),
   avcc: () => createAvccAdapter(),
+  lenpfx: () => createLenpfxAdapter(),
 };
 
 export function createBuiltinAdapter(desc: AdapterDescriptor): SourceAdapter | null {

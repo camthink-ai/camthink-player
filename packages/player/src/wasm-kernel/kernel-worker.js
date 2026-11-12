@@ -3,34 +3,75 @@
  *
  * 内核 ABI（当前随包分发的自建 FFmpeg 7.1 内核；构建管线见 docs/WASM-KERNEL.md）：
  *   FFMpegContextCreate(width, height, codetype 0=h264/3=h265)
- *   Decode(handle, ptr, size) → 同步触发全局 thread_callback(dataPtr, w, h)
+ *   Decode(handle, ptr, size) → 同步触发全局
+ *     thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC)   新内核：平面指针+stride
+ *     thread_callback(dataPtr, w, h)                              旧内核：已打包连续 YUV
  *   FFMpegContextDestroy(handle) / av_malloc / av_free
  *
- * 输出优化：Y/U/V 三平面合并为单缓冲一次 transferable 回传（旧实现 3 次拷贝 + 无 transfer 的克隆）。
+ * 输出优化：worker 对每个平面只做一次行拷贝（源带 stride 对齐，目标紧致排列）
+ * 直接写入 transferable 缓冲；旧实现为 glue 打包 + worker 再合并的双份全帧拷贝。
  */
 
 /* eslint-disable no-undef */
 
 // 资产版本（与 kernel-client.ts 的 KERNEL_VERSION 保持同步，升级时防旧缓存）
-var ASSET_VER = '1.0.7';
+var ASSET_VER = '1.0.9';
 
 var pendingSeq = 0;
 var frameCallback = null;
 var ready = false;
 var pending = []; // runtime 异步初始化：postRun 前缓存的 configure/decode
 
-// 全局输出回调：由内核胶水内联调用
-self.thread_callback = function (dataPtr, width, height) {
+// YUV 缓冲回收池：主线程画完帧后把 transferable 缓冲寄回复用，
+// 消除 ~1.4MB/帧（720p）的持续分配 → 主线程/worker 的 GC 压力是背压误触发的主因之一。
+// 按字节数匹配（分辨率变化后旧缓冲自然淘汰），池深封顶防常驻内存。
+var YUV_POOL_MAX = 8;
+var yuvPool = [];
+
+/** 逐行拷贝一个平面进合并缓冲（源行距 stride 含对齐填充，目标按紧致宽度排列）。 */
+function copyPlaneRows(dst, dstOff, srcPtr, w, h, stride) {
+  for (var row = 0; row < h; row++) {
+    dst.set(HEAPU8.subarray(srcPtr, srcPtr + w), dstOff);
+    srcPtr += stride;
+    dstOff += w;
+  }
+}
+
+// 全局输出回调：由内核胶水内联调用（平面数据仅在本回调执行期间有效）。
+// 两种 ABI 按位置区分：新内核 7 参平面指针 + stride；旧内核 3 参 (dataPtr, w, h)。
+self.thread_callback = function () {
   if (!frameCallback) return;
-  var yLen = width * height;
-  var uvLen = (width >> 1) * (height >> 1);
-  var total = yLen + uvLen * 2;
-  var merged = new Uint8Array(total);
-  merged.set(HEAPU8.subarray(dataPtr, dataPtr + yLen), 0);
-  merged.set(HEAPU8.subarray(dataPtr + yLen, dataPtr + yLen + uvLen), yLen);
-  merged.set(HEAPU8.subarray(dataPtr + yLen + uvLen, dataPtr + total), yLen + uvLen);
+  var width, height, yLen, uvLen, merged;
+  if (arguments.length >= 7) {
+    width = arguments[3];
+    height = arguments[4];
+    yLen = width * height;
+    uvLen = (width >> 1) * (height >> 1);
+    merged = takeBuffer(yLen + uvLen * 2);
+    copyPlaneRows(merged, 0, arguments[0], width, height, arguments[5]);
+    copyPlaneRows(merged, yLen, arguments[1], width >> 1, height >> 1, arguments[6]);
+    copyPlaneRows(merged, yLen + uvLen, arguments[2], width >> 1, height >> 1, arguments[6]);
+  } else {
+    // 旧 ABI：arguments = (dataPtr, width, height)，dataPtr 已是连续打包 YUV
+    width = arguments[1];
+    height = arguments[2];
+    yLen = width * height;
+    uvLen = (width >> 1) * (height >> 1);
+    merged = takeBuffer(yLen + uvLen * 2);
+    merged.set(HEAPU8.subarray(arguments[0], arguments[0] + yLen), 0);
+    merged.set(HEAPU8.subarray(arguments[0] + yLen, arguments[0] + yLen + uvLen), yLen);
+    merged.set(HEAPU8.subarray(arguments[0] + yLen + uvLen, arguments[0] + yLen + uvLen * 2), yLen + uvLen);
+  }
   frameCallback(merged, width, height, pendingSeq);
 };
+
+/** 取一个输出缓冲：优先从回收池取同尺寸的，否则新分配。 */
+function takeBuffer(total) {
+  for (var i = 0; i < yuvPool.length; i++) {
+    if (yuvPool[i].byteLength === total) return new Uint8Array(yuvPool.splice(i, 1)[0]);
+  }
+  return new Uint8Array(total);
+}
 
 var Module = undefined; // 不预定义：保持胶水原生初始化路径（资产同目录自动定位）
 var HEAPU8 = null;
@@ -86,6 +127,11 @@ self.onmessage = function (e) {
           post({ ev: 'load-error', message: String((err && err.stack) || err) });
         }
       })();
+      break;
+    }
+    case 'recycle': {
+      // 主线程画完帧寄回缓冲（transferable），入池复用；尺寸不符的由 takeBuffer 自然淘汰
+      if (msg.yuv && yuvPool.length < YUV_POOL_MAX) yuvPool.push(msg.yuv);
       break;
     }
     case 'configure':
@@ -203,6 +249,7 @@ function handleReady(msg) {
         }
         handle = 0;
       }
+      yuvPool = [];
       break;
     }
     default:

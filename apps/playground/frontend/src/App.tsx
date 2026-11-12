@@ -6,6 +6,7 @@ import { TopBar } from '@/components/TopBar';
 import { ViewerPanel } from '@/components/ViewerPanel';
 import { DevicePanel } from '@/components/DevicePanel';
 import { createDefaultConfig, stateLabels } from '@/config';
+import { HevcJsExperimental } from '@/lib/hevcjs-player';
 import { loadPlayer, type PlayerModule, type PlayerTimeline } from '@/lib/player';
 import { errText } from '@/lib/utils';
 import { LogCenter } from '@/LogCenter';
@@ -37,6 +38,7 @@ export function App() {
   const extraPlayers = useRef<CKPlayer[]>([]);
   const extraViews = useRef<Record<number, HTMLDivElement | null>>({});
   const instance = useRef<CKPlayer | null>(null);
+  const hevcjs = useRef<HevcJsExperimental | null>(null);
   const view = useRef<HTMLDivElement | null>(null);
   const records = useRef<RecordItem[]>([]);
   const capture = useRef<string | null>(null);
@@ -82,6 +84,8 @@ export function App() {
   function stop() {
     generation.current++;
     setStarting(false);
+    hevcjs.current?.destroy();
+    hevcjs.current = null;
     const old = instance.current;
     instance.current = null;
     if (old) { if (talkingRef.current) old.stopTalk(); old.destroy(); }
@@ -125,6 +129,44 @@ export function App() {
     firstSeen.current = false;
     setFirst(null); setElapsed(0); setStats(null); setTech(cfg.tech);
     const run = ++generation.current;
+
+    // ---- hevc.js 实验路径：WS → player 适配层（解私有帧头）→ hevc.js 解码 worker → WebGL ----
+    if (cfg.tech === 'hevcjs') {
+      if (cfg.source !== 'dump' && cfg.codec !== 'h265') { log('hevc.js 实验路径仅支持 H.265，请把视频编码切到 H.265', 'error'); return; }
+      if (channelCount > 1) log('hevc.js 实验路径仅单路（第 1 路）', 'warning');
+      // 适配器与主路径同一套：/live 强制 AnnexB；dump/自定义地址按配置（含私有帧头字节数，auto 可自动识别）
+      let adapterSpec: { name: string; options?: Record<string, unknown> };
+      if (url.host === window.location.host && url.pathname === '/live') {
+        url.searchParams.set('adapter', 'annexb');
+        adapterSpec = { name: 'annexb' };
+      } else {
+        adapterSpec = cfg.source === 'dump' && Number(cfg.headerBytes) > 0
+          ? { name: cfg.adapter, options: { headerBytes: Number(cfg.headerBytes) } }
+          : { name: cfg.adapter };
+      }
+      const mod = await loadPlayer();
+      const adapter = mod.createBuiltinAdapter(adapterSpec);
+      if (!adapter) { log(`适配器不可用：${adapterSpec.name}`, 'error'); return; }
+      const ctl = new HevcJsExperimental(view.current!, url.toString(), adapter, {
+        onState: s => {
+          if (run !== generation.current) return;
+          setState(s);
+          if (s === 'playing' && !firstSeen.current) { firstSeen.current = true; setFirst(Math.round(performance.now() - start.current)); }
+          log(`[hevc.js] 状态：${stateLabels[s] || s}`, s === 'error' ? 'error' : 'info', 'connection');
+        },
+        onFirstFrame: () => { if (run === generation.current && !firstSeen.current) { firstSeen.current = true; setFirst(Math.round(performance.now() - start.current)); } },
+        onStats: s => {
+          if (run === generation.current) { setStats(s); records.current.push({ type: 'stats', time: new Date().toISOString(), data: s }); }
+        },
+        onError: message => { if (run === generation.current) log(`[hevc.js] ${message}`, 'error', 'error'); },
+      });
+      hevcjs.current = ctl;
+      records.current.push({ type: 'play-config', time: new Date().toISOString(), data: { source: cfg.source, codec: cfg.codec, adapter: 'annexb', tech: 'hevcjs', mode: cfg.mode, width: cfg.width, height: cfg.height, fps: cfg.fps, gop: cfg.gop, dropEvery: cfg.dropEvery, disconnectAfter: cfg.disconnectAfter } } satisfies PlayConfigRecordItem);
+      log(`开始测试（hevc.js 实验路径）：${cfg.source} / annexb / h265`);
+      await ctl.start();
+      return;
+    }
+
     const adapter = cfg.source === 'dump' && Number(cfg.headerBytes) > 0
       ? { name: cfg.adapter, options: { headerBytes: Number(cfg.headerBytes) } }
       : cfg.adapter;

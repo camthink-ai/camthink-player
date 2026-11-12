@@ -18,6 +18,12 @@ const log = createLogger('webcodecs-pipeline');
 
 /** 解码队列背压阈值：超过后丢弃非关键帧 */
 const DECODE_QUEUE_CAP = 8;
+/**
+ * 解码输出时间戳回退容忍上限（µs）。设备按解码序推流（PTS 为显示序）时
+ * 输出时间戳常态化回退（实测最大 ~333ms）——属显示序重排信号，按 dueMs
+ * 有序插入即可；超过此值才视为时间轴重启（流切换/回绕）重新锚定。
+ */
+const REORDER_BACKTRACK_REANCHOR_US = 500_000;
 
 export class WebCodecsPipeline implements Pipeline {
   readonly tech = 'webcodecs';
@@ -277,13 +283,14 @@ export class WebCodecsPipeline implements Pipeline {
       return;
     }
     const now = performance.now();
-    // 时间戳回退（流重启/90kHz 回绕）：重新锚定
+    const backtrackUs = this.lastChunkTsUs === null ? 0 : this.lastChunkTsUs - frame.timestamp;
     if (
       this.renderBaseUs === null ||
       this.renderEpochMs === null ||
       this.lastChunkTsUs === null ||
-      frame.timestamp < this.lastChunkTsUs
+      backtrackUs > REORDER_BACKTRACK_REANCHOR_US
     ) {
+      // 首帧 / 大回退（时间轴重启、90kHz 回绕）：重新锚定
       this.renderBaseUs = frame.timestamp;
       this.renderEpochMs = now + this.ctx.latency.jitterBufferMs;
       this.lastChunkTsUs = frame.timestamp;
@@ -292,7 +299,17 @@ export class WebCodecsPipeline implements Pipeline {
       this.schedulePresent();
       return;
     }
-    this.lastChunkTsUs = frame.timestamp;
+    // 小幅回退 = 解码序流的显示重排。乱序流首帧常是组内最大 PTS：若锚点
+    // 基点钉在它上面，后到的更早 PTS 帧 due 会落在过去而被过期折叠丢弃——
+    // 把基点下移到更早 PTS 并按新映射重算队列（首帧显示于 now+jitter）。
+    if (frame.timestamp < this.renderBaseUs) {
+      this.renderBaseUs = frame.timestamp;
+      this.renderEpochMs = now + this.ctx.latency.jitterBufferMs;
+      for (const q of this.presentQueue) {
+        q.dueMs = this.renderEpochMs + (q.frame.timestamp - this.renderBaseUs) / 1000;
+      }
+    }
+    if (backtrackUs <= 0) this.lastChunkTsUs = frame.timestamp;
 
     let dueMs = this.renderEpochMs + (frame.timestamp - this.renderBaseUs) / 1000;
     // 长时间断流后重新建立缓冲，避免新到的帧全部立即呈现。
@@ -301,9 +318,12 @@ export class WebCodecsPipeline implements Pipeline {
       this.renderEpochMs = now + this.ctx.latency.jitterBufferMs;
       dueMs = this.renderEpochMs;
     }
-    this.presentQueue.push({ frame, dueMs });
+    let idx = this.presentQueue.length;
+    while (idx > 0 && this.presentQueue[idx - 1].dueMs > dueMs) idx--;
+    this.presentQueue.splice(idx, 0, { frame, dueMs });
 
-    // 生产跑赢呈现时钟：丢旧帧并锚定到最新（保持贴 live edge）
+    // 生产跑赢呈现时钟：丢旧帧并锚定到最新（保持贴 live edge）。
+    // 队列按 dueMs 有序，newest 即按 PTS 最新（乱序流折叠后短暂乱序属可接受的追边代价）
     if (this.presentQueue.length > this.ctx.latency.maxPendingFrames) {
       const newest = this.presentQueue.pop()!;
       for (const item of this.presentQueue) item.frame.close();

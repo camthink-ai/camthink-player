@@ -155,7 +155,7 @@ export type WorkerEvent =
 // 对外配置
 // ---------------------------------------------------------------------------
 
-export type LatencyPresetName = 'ultra' | 'balanced' | 'stable';
+export type LatencyPresetName = 'raw' | 'ultra' | 'balanced' | 'stable';
 
 export type PlayMode = 'live' | 'playback';
 

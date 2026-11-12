@@ -14,8 +14,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Duplex } from 'node:stream';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { WebSocketServer, WebSocket as RawWebSocket, type WebSocket } from 'ws';
 import { startLiveStream, listCameras } from './live.ts';
+import { reapOrphanFfmpegs } from './ffmpeg-pids.ts';
+reapOrphanFfmpegs();
 import { startDumpStream } from './dump-stream.ts';
 import { handleAudioConnection } from './audio.ts';
 import { readFrames } from './frame-logs.ts';
@@ -76,12 +78,43 @@ const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
   const { pathname } = new URL(req.url ?? '/', `http://${req.headers.host}`);
+  if (pathname.startsWith('/cam/')) { proxyCameraWs(req, socket, head); return; }
   if (!['/stream', '/live', '/audio/stream', '/audio/talk'].includes(pathname)) {
     socket.destroy();
     return;
   }
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req));
 });
+
+/**
+ * 实验用相机 WS 反向代理：/cam/<远端路径>?<query> → wss://<CAM_PROXY_TARGET>/<远端路径>?<query>
+ * 绕过浏览器对自签名证书的拒绝（后端侧 rejectUnauthorized:false）。
+ */
+const CAM_PROXY_TARGET = process.env.CAM_PROXY_TARGET || 'wss://192.168.67.216';
+
+function proxyCameraWs(req: http.IncomingMessage, socket: Duplex, head: Buffer): void {
+  const u = new URL(req.url ?? '/', `http://${req.headers.host}`);
+  const target = new URL(u.pathname.replace(/^\/cam/, '') + u.search, CAM_PROXY_TARGET);
+  const upstream = new RawWebSocket(target, { rejectUnauthorized: false, handshakeTimeout: 8000 });
+  let closed = false;
+  const done = () => {
+    if (closed) return;
+    closed = true;
+    for (const s of [upstream]) { try { s.close(); } catch { /* ignore */ } }
+    try { socket.destroy(); } catch { /* ignore */ }
+  };
+  upstream.on('open', () => {
+    if (closed) return;
+    wss.handleUpgrade(req, socket, head, ws => {
+      ws.on('message', (data, isBinary) => { if (upstream.readyState === RawWebSocket.OPEN) upstream.send(data, { binary: isBinary }); });
+      upstream.on('message', (data, isBinary) => { if (ws.readyState === RawWebSocket.OPEN) ws.send(data, { binary: isBinary }); });
+      ws.on('close', done);
+      ws.on('error', done);
+    });
+  });
+  upstream.on('close', () => { if (!closed) { closed = true; try { socket.destroy(); } catch { /* ignore */ } } });
+  upstream.on('error', () => { try { socket.destroy(); } catch { /* ignore */ } });
+}
 
 wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
   const u = new URL(req.url ?? '/', `http://${req.headers.host}`);

@@ -2,8 +2,11 @@
  * MediaClock：全库唯一时间源（P6）。
  *
  * 时间戳策略（移植 ne301 getAdaptivePreviewFrameDuration 的结论）：
- * - 设备 PTS 存在**细粒度**差值（连续 ≥2 次落在 5–60fps 窗口）→ 采信：PTS 差驱动帧率，
- *   ptsRelative/cto 用真实值（B 帧流必需）
+ * - 设备 PTS 存在**细粒度**差值（连续 ≥2 次落在 5–60fps 窗口）→ 采信：ptsRelative/cto 用真实值
+ *   （B 帧/解码序乱序流必需）；帧率仅在差值**连续一致**时才交给 PTS——
+ *   解码序乱序流（Hailo 系按解码序推流、PTS 为显示序）的到达序差值正负交错，
+ *   单差值测得的帧率是噪声，此时帧率由到达节奏 EWMA 供数（内容 20fps 打在
+ *   30fps PTS 网格上的实测形态）。
  * - 设备 PTS 粗粒度/缺失（实测设备同一秒内所有帧 PTS 相同）→ 丢弃 PTS 信息，
  *   改按**到达节奏**实测帧率（单帧间隔 EWMA 平滑），dts 计数合成、cto=0。
  *   用错误粒度的 PTS 驱动时间轴会让 MSE 以 1.7x 速度耗尽缓冲 → 周期性停顿。
@@ -30,6 +33,8 @@ const ARRIVAL_DT_MIN = 15;
 const ARRIVAL_DT_MAX = 200;
 /** 采信 PTS 所需的连续有效差值次数 */
 const PTS_TRUST_THRESHOLD = 2;
+/** PTS 差值帧率采信所需的连续一致次数 */
+const PTS_FPS_STREAK = 2;
 
 export interface MediaClockOptions {
   initialFps?: number;
@@ -45,6 +50,10 @@ export class MediaClock {
   private nextDts = 0;
   private validPtsDiffs = 0;
   private ptsTrusted = false;
+  /** PTS 差值连续一致的测定帧率（解码序乱序流的差值是噪声，见下方门控） */
+  private lastMeasuredFps: number | null = null;
+  private fpsStreak = 0;
+  private fpsFromPts = false;
 
   // 到达节奏帧率估计（EWMA）
   private ewmaFps: number | null = null;
@@ -62,6 +71,9 @@ export class MediaClock {
     this.detectedFps = 30;
     this.validPtsDiffs = 0;
     this.ptsTrusted = false;
+    this.lastMeasuredFps = null;
+    this.fpsStreak = 0;
+    this.fpsFromPts = false;
     this.ewmaFps = null;
     this.lastArrivalMs = null;
   }
@@ -91,18 +103,34 @@ export class MediaClock {
         if (diff >= PTS_DIFF_MIN && diff <= PTS_DIFF_MAX) {
           this.validPtsDiffs += 1;
           const measured = Math.round(90000 / diff);
-          if (measured >= FPS_MIN && measured <= FPS_MAX) this.detectedFps = measured;
+          if (measured >= FPS_MIN && measured <= FPS_MAX) {
+            // 设备按解码序推流时（显示重排在渲染层做），到达序 PTS 差值正负交错，
+            // 单个差值测得的"帧率"是噪声（实测 10/8fps 来回跳）——只有连续一致
+            // 的差值才把帧率交给 PTS，否则始终由到达节奏 EWMA 供数。
+            this.fpsStreak =
+              this.lastMeasuredFps !== null && Math.abs(measured - this.lastMeasuredFps) <= 1
+                ? this.fpsStreak + 1
+                : 1;
+            this.lastMeasuredFps = measured;
+            if (this.fpsStreak >= PTS_FPS_STREAK) {
+              this.detectedFps = measured;
+              this.fpsFromPts = true;
+            }
+          }
           if (this.validPtsDiffs >= PTS_TRUST_THRESHOLD) this.ptsTrusted = true;
-        } else if (!this.ptsTrusted) {
-          // 建立信任前：0（同秒多帧）或大跳变（秒级粒度）视为无信息，重数连续计数
-          this.validPtsDiffs = 0;
+        } else {
+          if (!this.ptsTrusted) this.validPtsDiffs = 0;
+          // 一致性序列被任何窗口外差值打断（乱序流的负差值 / 网络空洞）：
+          // 否则乱序流中重复出现的同值差值（如两次 +9000）会被误判为连续一致
+          this.fpsStreak = 0;
+          this.lastMeasuredFps = null;
         }
         // 已采信的流偶发抖动（网络空洞）不降级——只有 reset()（重连/SPS 变更）清除信任
       }
       this.lastPts = pts90k;
     }
 
-    if (!this.ptsTrusted && this.ewmaFps !== null) {
+    if (!this.fpsFromPts && this.ewmaFps !== null) {
       const clamped = Math.min(FPS_MAX, Math.max(FPS_MIN, Math.round(this.ewmaFps)));
       if (clamped !== this.detectedFps) this.detectedFps = clamped;
     }

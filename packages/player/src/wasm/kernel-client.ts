@@ -8,7 +8,7 @@ import { createLogger } from '../shared/log';
 const log = createLogger('wasm');
 
 /** 资产版本（与 kernel-worker.js 的 ASSET_VER 同步；升级即破缓存） */
-const KERNEL_VERSION = '1.0.7';
+const KERNEL_VERSION = '1.0.9';
 
 export type KernelEvent =
   | { ev: 'loaded' }
@@ -46,12 +46,6 @@ export class WasmKernelClient {
     return this.outstanding;
   }
 
-  /** Time since the oldest unacknowledged request was submitted. */
-  get oldestInFlightMs(): number {
-    const oldest = this.sentAt.values().next().value;
-    return oldest === undefined ? 0 : Math.max(0, performance.now() - oldest);
-  }
-
   get timings() {
     return { completed: this.completed, decodeMs: this.completed ? this.decodeTotalMs / this.completed : null,
       roundTripMs: this.completed ? this.roundTripTotalMs / this.completed : null, peakQueue: this.peakOutstanding };
@@ -60,9 +54,11 @@ export class WasmKernelClient {
   private ensureWorker(): Worker | null {
     if (this.worker || this.loadFailed) return this.worker;
     try {
-      const worker = new Worker(
-        new URL(`./wasm-kernel/kernel-worker.js?v=${KERNEL_VERSION}`, import.meta.url)
-      );
+      // Vite/打包器静态分析要求 new URL 的 url 参数为字面量；
+      // 资产版本（缓存击穿）改为运行时附加查询参数。
+      const workerUrl = new URL('./wasm-kernel/kernel-worker.js', import.meta.url);
+      workerUrl.searchParams.set('v', KERNEL_VERSION);
+      const worker = new Worker(workerUrl);
       worker.onmessage = (e: MessageEvent<KernelEvent>) => {
         const msg = e.data;
         if (!msg) return;
@@ -112,6 +108,15 @@ export class WasmKernelClient {
     this.sentAt.set(seq, performance.now());
     this.peakOutstanding = Math.max(this.peakOutstanding, this.outstanding);
     worker.postMessage({ cmd: 'decode', data: data.buffer, seq }, [data.buffer]);
+  }
+
+  /**
+   * 帧缓冲回收：渲染完成后把 frame 事件的 yuv 缓冲寄回 worker 复用，
+   * 消除每帧 ~1.4MB（720p）的分配 churn（GC 停顿会误触背压丢弃）。
+   * 回收的 buffer 归 worker 所有，调用方不得再引用。
+   */
+  recycle(yuv: ArrayBuffer): void {
+    this.worker?.postMessage({ cmd: 'recycle', yuv }, [yuv]);
   }
 
   destroy(): void {

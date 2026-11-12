@@ -27,6 +27,18 @@ export interface LatencyParams {
 }
 
 const PRESET_VALUES: Record<LatencyPresetName, Omit<LatencyParams, 'usePlaybackRate'>> = {
+  // 无缓冲：到帧即渲染（零起播/零抖动缓冲），仅保留最小限度的追帧与硬 seek
+  // 保护。网络抖动会直接体现为画面波动，适合本机/局域网低延迟链路排查。
+  raw: {
+    startBufferMs: 0,
+    jitterBufferMs: 0,
+    chaseStartMs: 300,
+    chaseRate: 1.1,
+    hardSeekMs: 500,
+    seekCooldownMs: 2000,
+    bufferWindowSec: 1,
+    maxPendingFrames: 10,
+  },
   ultra: {
     startBufferMs: 300,
     jitterBufferMs: 50,

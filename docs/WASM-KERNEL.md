@@ -14,7 +14,10 @@ SIMD（-msimd128），wasm 1.87MB。胶水 `glue.c` 采用 avcodec send/receive 
 ```
 FFMpegContextCreate(宽, 高, codetype)  codetype: 0=h264, 3=h265
 Decode(ch, ptr, size)  输入 [可选 88B 厂商头(33 22 11 xx)|]AnnexB AU；
-                       出帧同步回调 thread_callback(dataPtr, w, h)（YUV420P 连续平面）
+                       出帧同步回调 thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC)
+                       （AVFrame 三平面指针 + stride，平面数据仅回调期间有效；
+                       worker 单次行拷贝直出 transfer 缓冲，无中间打包拷贝。
+                       旧内核 3 参打包 ABI (dataPtr, w, h) 由 worker 自动兼容）
 FFMpegContextDestroy(ch) / av_malloc / av_free
 ```
 
@@ -28,8 +31,23 @@ docker run --rm -v "<仓库绝对路径>:/workspace" -w /workspace/wasm-kernel-b
 ```
 
 构建要点（已固化在 build.sh）：显式 `--cc=emcc --ar=emar` 工具链、最小组件
-（h264/hevc 解码器+parser）、`-Wl,--whole-archive` 绕过 wasm-ld 归档索引问题、
-`git clean -xfd` 防原生目标文件混入。
+（h264/hevc 解码器+parser）、`--extra-cflags="-msimd128"`（SIMD 必须在库编译期生效——
+链接期的 `-msimd128` 只作用于 glue.c，libavcodec 仍是标量）、`-Wl,--whole-archive`
+绕过 wasm-ld 归档索引问题、`git clean -xfd` 防原生目标文件混入。
+改 configure 参数后需 `FORCE_CONFIG=1` 重跑（config.mak 已存在时默认跳过 configure）。
+
+## 冒烟测试（Node，无需浏览器）
+
+```bash
+cd wasm-kernel-build
+# 参数：内核目录 AnnexB 测试流 预期帧数（末尾 B 帧重排滞留 ≤8 帧属正常）
+node smoke.cjs ../packages/player/src/wasm-kernel ../tmp/hevcjs/full_qcif_10f.265 10
+node smoke.cjs ../packages/player/src/wasm-kernel ../tmp/hevcjs/bbb1080_singleslice.265 52
+```
+
+实测（Node 24 / 本机）：1080p singleslice BBB，SIMD 内核 ~156fps vs 旧标量内核 ~105fps
+（提速 1.49x，Y 方差逐位一致）。脚本按访问单元切分 AnnexB（first_slice_segment_in_pic_flag
++ 参数集边界），并兼容新旧两种 thread_callback ABI，可用来对新旧内核做 A/B 对比。
 
 ## worker 集成层要点（kernel-worker.js，任何 Emscripten 内核适用）
 

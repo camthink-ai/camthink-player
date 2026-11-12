@@ -7,12 +7,12 @@ import type { CKStats, LatencyPresetName, PlayMode, PlayerState, TechKind } from
 
 export type { CKStats, LatencyPresetName, PlayMode, PlayerState, TechKind };
 export type TestbedState = PlayerState;
-/** 解码路径选择：'auto' 由播放器自动选路，其余为强制单路径。 */
-export type TechChoice = 'auto' | Exclude<TechKind, 'whep'>;
+/** 解码路径选择：'auto' 由播放器自动选路，其余为强制单路径；'hevcjs' 为实验对比路径（不经 player 包）。 */
+export type TechChoice = 'auto' | 'hevcjs' | Exclude<TechKind, 'whep'>;
 /** 界面展示用：初始选择或播放器 state 事件上报的实际路径。 */
 export type TechDisplay = TechChoice | TechKind;
 export type SourceKind = 'pattern' | 'camera' | 'dump' | 'file';
-export type AdapterChoice = 'auto' | 'annexb' | 'avcc';
+export type AdapterChoice = 'auto' | 'annexb' | 'avcc' | 'lenpfx';
 export type CodecChoice = 'h264' | 'h265';
 export type SelectKey = 'source' | 'codec' | 'adapter' | 'tech' | 'latency' | 'mode';
 export type NumberKey = 'width' | 'height' | 'fps' | 'bitrate' | 'gop' | 'dropEvery' | 'disconnectAfter';
