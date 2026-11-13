@@ -1,5 +1,5 @@
 /**
- * React 适配层。用法：
+ * React integration. Usage:
  *   const { setContainer, state, stats } = useCKPlayer({ source, latency: 'balanced' });
  *   return <div ref={setContainer} style={{ width: 640, height: 360 }} />;
  */
@@ -16,7 +16,7 @@ import type {
 } from '../index';
 
 export interface UseCKPlayerOptions extends CKPlayerOptions {
-  /** null = 不播放；对象引用变化会触发重连 */
+  /** null disables playback; changing the object reference triggers a reconnect. */
   source: CKSource | null;
 }
 
@@ -27,7 +27,7 @@ export function useCKPlayer(options: UseCKPlayerOptions) {
   const [stats, setStats] = useState<CKStats | null>(null);
   const [error, setError] = useState<CKError | null>(null);
 
-  // options 存 ref：宿主每次渲染传新对象不会导致播放器重建
+  // Keep options in a ref so a new object on each render does not recreate the player.
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const { source } = options;

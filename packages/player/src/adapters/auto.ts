@@ -13,30 +13,35 @@ export interface AutoAdapterOptions {
 export function createAutoAdapter(options: AutoAdapterOptions = {}): SourceAdapter {
   const maxBytes = bounded(options.maxBytes, 8 * 1024 * 1024, 1024, 32 * 1024 * 1024);
   const maxMessages = bounded(options.maxMessages, 120, 2, 1000);
-  let messages: Uint8Array[] = [];
+  let messages: { data: Uint8Array; timestamp?: { pts90k?: number; dts90k?: number } }[] = [];
   let size = 0;
   let selected: SourceAdapter | null = null;
   let failed = false;
   return {
     name: 'auto',
     isDetecting: () => !selected && !failed,
-    push(chunk: Uint8Array): EncodedFrame[] {
+    push(chunk: Uint8Array, timestamp?: { pts90k?: number; dts90k?: number }): EncodedFrame[] {
       if (failed) return [];
-      if (selected) return selected.push(chunk);
+      if (selected) return selected.push(chunk, timestamp);
       if (size + chunk.length > maxBytes || messages.length >= maxMessages) {
         failed = true;
         messages = [];
         throw new Error('Automatic stream format detection failed: limit reached; select the adapter manually');
       }
-      messages.push(chunk.slice());
+      messages.push({ data: chunk.slice(), timestamp });
       size += chunk.length;
-      const kind = detect(messages);
+      const kind = detect(messages.map(message => message.data));
       if (!kind) return [];
+      if (kind !== 'avcc' && messages.some(message => message.timestamp !== undefined)) {
+        failed = true;
+        messages = [];
+        throw new Error('Header PTS requires one AVCC access unit per message');
+      }
       selected = kind === 'avcc' ? createAvccAdapter() : createAnnexbAdapter();
       const buffered = messages;
       messages = [];
       size = 0;
-      return buffered.flatMap(message => selected!.push(message));
+      return buffered.flatMap(message => selected!.push(message.data, message.timestamp));
     },
     reset() {
       selected?.reset();

@@ -24,7 +24,6 @@ export function App() {
   const [cameraHint, setCameraHint] = useState('正在查找摄像头…');
   const [state, setState] = useState<TestbedState>('idle');
   const [stats, setStats] = useState<CKStats | null>(null);
-  const [first, setFirst] = useState<number | null>(null);
   const [tech, setTech] = useState<TechDisplay>('auto');
   const [events, setEvents] = useState<LogEntry[]>([]);
   const [elapsed, setElapsed] = useState(0);
@@ -44,7 +43,6 @@ export function App() {
   const records = useRef<RecordItem[]>([]);
   const capture = useRef<string | null>(null);
   const start = useRef(0);
-  const firstSeen = useRef(false);
   const generation = useRef(0);
   const talkingRef = useRef(false);
 
@@ -108,6 +106,7 @@ export function App() {
       if (cfg.source !== 'dump' && cfg.mode === 'playback') throw Error('实时编码源不支持回放，请选择裸流输入');
       if (cfg.source === 'camera' && !cfg.device.trim()) throw Error('请选择摄像头名称');
       if (cfg.source === 'dump' && (!/^\d+$/.test(cfg.headerBytes) || Number(cfg.headerBytes) > 65536)) throw Error('帧头字节数须为 0 至 65536 的整数');
+      if (cfg.source === 'dump' && (cfg.adapter === 'avcc' || cfg.adapter === 'auto') && cfg.ptsOffset !== '' && (!/^\d+$/.test(cfg.ptsOffset) || !Number.isSafeInteger(Number(cfg.ptsOffset)) || Number(cfg.ptsOffset) + 4 > Number(cfg.headerBytes))) throw Error('PTS 偏移须指向帧头内完整的 4 字节');
       try { url = cfg.source === 'dump' ? new URL(cfg.url.trim()) : new URL(`${proto}//${window.location.host}/live`); }
       catch { throw Error('请输入有效的 WebSocket 地址'); }
       if (!['ws:', 'wss:'].includes(url.protocol)) throw Error('请输入有效的 ws 或 wss 地址');
@@ -129,12 +128,12 @@ export function App() {
     if (cfg.recordFrames && local) { capture.current = crypto.randomUUID(); url.searchParams.set('capture', capture.current); }
     else { if (local) url.searchParams.delete('capture'); if (cfg.recordFrames && !local) log('外部流不经过本机推流端，无法记录帧元数据。', 'warning'); }
     start.current = performance.now();
-    firstSeen.current = false;
-    setFirst(null); setElapsed(0); setStats(null); setTech(cfg.tech);
+    setElapsed(0); setStats(null); setTech(cfg.tech);
     const run = ++generation.current;
 
     const headerBytes = cfg.source === 'dump' ? Number(cfg.headerBytes) : 0;
-    const adapter = headerBytes > 0 ? { name: cfg.adapter, options: { headerBytes } } : cfg.adapter;
+    const ptsOffset = cfg.source === 'dump' && (cfg.adapter === 'avcc' || cfg.adapter === 'auto') && cfg.ptsOffset !== '' ? Number(cfg.ptsOffset) : undefined;
+    const adapter = headerBytes > 0 ? { name: cfg.adapter, options: { headerBytes, ...(ptsOffset !== undefined ? { ptsOffset } : {}) } } : cfg.adapter;
     const playerOptions = { latency: cfg.latency, logLevel: 'debug' as const, fallback: { allowStreamFallback: advanced.allowStreamFallback, allowQualityFallback: advanced.allowWasmFallback, maxInternalRestarts: Number(advanced.maxRestarts), ...(cfg.tech === 'auto' ? {} : { techChain: [cfg.tech] }) }, wasm: { threads: Number(advanced.wasmThreads) } };
     const reconnect = { baseDelayMs: Number(advanced.reconnectDelay), maxDelayMs: Number(advanced.reconnectMaxDelay), jitterMs: Number(advanced.reconnectJitter), windowMs: Number(advanced.reconnectWindow), maxAttempts: Number(advanced.reconnectAttempts), reconnectOnNormalClose: advanced.reconnectNormal };
     const p = playerModule.createPlayer(playerOptions).attach(view.current!);
@@ -143,7 +142,6 @@ export function App() {
       if (run !== generation.current) return;
       setState(s.state);
       if (s.tech) setTech(s.tech);
-      if (s.state === 'playing' && !firstSeen.current) { firstSeen.current = true; setFirst(Math.round(performance.now() - start.current)); }
       log(`状态：${stateLabels[s.state] || s.state}${s.tech ? ' · ' + s.tech : ''}${s.detail ? ' · ' + s.detail : ''}`, s.state === 'error' ? 'error' : 'info', 'connection', { state: s.state, tech: s.tech, detail: s.detail });
     });
     p.on('stats', s => {
@@ -234,7 +232,7 @@ export function App() {
           <div className="sidebar-content" inert={!sidebarOpen}>
           {startError && <p className="start-error" role="alert">启动失败：{startError}</p>}
           <div hidden={sidebarTab !== 'config'}><ConfigPanel cfg={cfg} update={update} devices={devices} cameraHint={cameraHint} onRefreshCameras={cameras} onBegin={begin} channelCount={channelCount} onChannelCount={count => { stop(); setChannelCount(count); }} /></div>
-          <div hidden={sidebarTab !== 'metrics'} className="status-panels"><MetricsPanel stats={stats} first={first} /><DevicePanel /></div>
+          <div hidden={sidebarTab !== 'metrics'} className="status-panels"><MetricsPanel stats={stats} /><DevicePanel /></div>
           <div hidden={sidebarTab !== 'advanced'}><AdvancedPanel cfg={advanced} update={updateAdvanced} /></div>
           </div>
         </aside>

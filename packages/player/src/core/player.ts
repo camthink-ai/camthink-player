@@ -1,6 +1,6 @@
 /**
- * CKPlayer：编排层。持有 Transport / Pipeline / FallbackMachine / HealthMonitor，
- * 对外只暴露 play/pause/snapshot/getStats 与事件。
+ * CKPlayer orchestrates transport, pipelines, fallback, and health monitoring.
+ * Public methods expose playback control, snapshots, stats, and events.
  */
 
 import {
@@ -68,7 +68,7 @@ export class CKPlayer {
   private playing = false;
   private sessionGeneration = 0;
 
-  // 统计
+  // Statistics
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private framesThisSecond = 0;
   private fps = 0;
@@ -139,7 +139,7 @@ export class CKPlayer {
     });
     this.startStatsTimer();
 
-    // 音频（可配置：配置 audio 块即开启，enabled:false 临时关闭）
+    // Audio is enabled by configuration and can be temporarily disabled with enabled: false.
     if (source.audio && source.audio.enabled !== false) {
       this.audio = new PcmAudioChannel({
         url: source.audio.url,
@@ -159,25 +159,25 @@ export class CKPlayer {
     }
   }
 
-  /** 回放模式生效的策略：技术固定 MSE（全量缓冲/seek 由 MSE 原生承载）。 */
+  /** Playback mode uses MSE for buffering and seeking. */
   private effectivePolicy(): FallbackPolicy {
     if (this.mode !== 'playback') return this.policy;
     return { ...this.policy, techChain: ['mse'] };
   }
 
-  /** 回放：seek 到已缓冲内任意时刻（秒）。 */
+  /** Playback: seek to a buffered position in seconds. */
   seek(sec: number): void {
     if (this.mode !== 'playback') return;
     this.pipeline?.seek?.(sec);
   }
 
-  /** 回放：倍速 0.25–4x（直播模式禁用，追帧策略独占 playbackRate）。 */
+  /** Playback: set speed from 0.25 to 4x; unavailable in live mode. */
   setSpeed(rate: number): void {
     if (this.mode !== 'playback') return;
     this.pipeline?.setSpeed?.(rate);
   }
 
-  /** 回放：时间轴信息（时长/当前位置/已缓冲区间，秒）。 */
+  /** Playback: return timeline information. */
   getTimeline(): { durationMs: number | null; positionMs: number; ranges: Array<[number, number]> } {
     return this.pipeline?.timeline?.() ?? { durationMs: null, positionMs: 0, ranges: [] };
   }
@@ -198,7 +198,7 @@ export class CKPlayer {
 
   setLatency(preset: LatencyPresetName): void {
     this.latencyName = preset;
-    // 生效于下一次 play（延迟参数在管道创建时绑定）
+    // Takes effect on the next play call, when the pipeline is created.
   }
 
   getStats(): CKStats {
@@ -216,6 +216,9 @@ export class CKPlayer {
       latencyMs: info.latencyMs,
       bufferedMs: info.bufferedMs,
       droppedFrames: pipelineStats?.dropped ?? this.droppedTotal,
+      ...(pipelineStats ? { pipelineFramesIn: pipelineStats.framesIn } : {}),
+      ...(pipelineStats?.drawTiming ? { drawTiming: pipelineStats.drawTiming } : {}),
+      ...(pipelineStats?.decodeErrors !== undefined ? { decodeErrors: pipelineStats.decodeErrors } : {}),
       ...(pipelineStats?.wasmDrops ? { wasmDrops: pipelineStats.wasmDrops } : {}),
       ...(pipelineStats?.wasmPerf ? { wasmPerf: pipelineStats.wasmPerf } : {}),
       fallbacks: this.fallbackCount,
@@ -227,7 +230,7 @@ export class CKPlayer {
     return this.bus.on(key, handler);
   }
 
-  /** 对讲：麦克风 → WS 上行（S16LE）。 */
+  /** Talkback: stream microphone audio over WebSocket as S16LE. */
   async startTalk(url: string, opts?: { sampleRate?: number; chunkMs?: number }): Promise<void> {
     this.stopTalk();
     this.talker = new AudioTalker();
@@ -350,7 +353,7 @@ export class CKPlayer {
       return;
     }
     if (f.codec !== this.codecDetected) {
-      // 码流级降级完成：宿主已切流，新 codec 到达
+      // Stream fallback completed and the new codec has arrived.
       this.codecDetected = f.codec;
       this.dispatchMachine({ type: 'stream-arrived', codec: f.codec });
       this.submitFrame(f);
@@ -462,8 +465,8 @@ export class CKPlayer {
   }
 
   /**
-   * 码流级降级：发 request-stream 事件；宿主回传 accepted（可带新 url）。
-   * 无监听者 / 超时未响应 / 拒绝 → 按 declined 走清晰度级或终止。
+   * Request a stream switch; the host responds with acceptance and an optional URL.
+   * If no listener responds, the request times out, or the host declines, continue fallback or terminate.
    */
   private async requestStreamSwitch(codec: VideoCodec): Promise<void> {
     const request: StreamChangeRequest = {
@@ -485,9 +488,9 @@ export class CKPlayer {
       return;
     }
     if (response.url && response.url !== this.sourceRef?.transport.url) {
-      // 宿主换了流地址：重连新地址，新 codec 流到达后由 onFrame 触发 stream-arrived
+      // Reconnect to the replacement URL and wait for the new codec.
       log.info(`reconnecting to fallback stream url`);
-      this.codecDetected = null; // 重新嗅探（宿主可能切成了别的 codec）
+      this.codecDetected = null; // Detect the codec again after the host changes the stream.
       this.transport?.close();
       this.transport = new WsTransport();
       this.transport.onStatus((s) => this.onTransportStatus(s));
@@ -496,14 +499,14 @@ export class CKPlayer {
         reconnect: this.sourceRef!.transport.reconnect,
       });
     }
-    // 同 URL 切编码：保持现有连接，等新流（服务端重配会重连触发新参数集）
+    // For a codec switch on the same URL, keep the connection and wait for the new stream.
   }
 
   private waitStreamResponse(
     timeoutMs: number,
     responses: StreamChangeResponse[]
   ): Promise<StreamChangeResponse | null> {
-    // 简化实现：同步事件模型下宿主在事件回调里调用 respondStreamChange
+    // The host can call respondStreamChange from the synchronous event callback.
     return new Promise((resolve) => {
       const started = Date.now();
       const poll = setInterval(() => {
@@ -518,7 +521,7 @@ export class CKPlayer {
     });
   }
 
-  /** 宿主在 request-stream 事件回调中调用以回传切换结果。 */
+  /** Report the result of a request-stream event. */
   respondStreamChange(response: StreamChangeResponse): void {
     this.pendingResponses?.push(response);
   }
@@ -549,12 +552,12 @@ export class CKPlayer {
       if (t.bytes >= this.lastTransportStats.bytes) {
         this.lastTransportStats = { bytes: t.bytes, messages: t.messages };
       }
-      // A/V 同步（音频主时钟）：视频落后音频超过阈值 → 跳 live edge 贴齐
+      // A/V sync uses audio as the master clock and seeks to the live edge when video falls too far behind.
       if (this.audio?.active && this.audioSyncMaxDriftMs !== null && this.pipeline) {
         const v = this.pipeline.latencyInfo().latencyMs;
         const a = this.audio.bufferedMs;
         if (v !== null && v - a > this.audioSyncMaxDriftMs + 200) {
-          this.pipeline.seek?.(Number.NaN); // live 模式下 seek(NaN) 语义为跳 live edge
+          this.pipeline.seek?.(Number.NaN); // In live mode, seek(NaN) jumps to the live edge.
           log.info(`av-sync: video lag ${Math.round(v - a)}ms > threshold, seeking live edge`);
         }
       }

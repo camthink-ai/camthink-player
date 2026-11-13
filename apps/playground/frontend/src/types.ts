@@ -25,6 +25,7 @@ export interface TestbedConfig {
   codec: CodecChoice;
   adapter: AdapterChoice;
   headerBytes: string;
+  ptsOffset: string;
   width: string;
   height: string;
   fps: string;

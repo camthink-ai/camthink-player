@@ -171,7 +171,7 @@ self.onmessage = function (e) {
 function loadKernel(wantsMt) {
   var useMt = wantsMt && typeof SharedArrayBuffer !== 'undefined';
   if (wantsMt && !useMt) {
-    post({ ev: 'log', line: 'SharedArrayBuffer 不可用（页面未跨域隔离），回退单线程内核' });
+    post({ ev: 'log', line: 'SharedArrayBuffer unavailable; falling back to the single-threaded kernel' });
   }
   // 主导 wasm 定位：locateFile 指向内核目录绝对地址（胶水自行流式加载，
   // 服务器需为 .wasm 提供 application/wasm 且 no-store）。

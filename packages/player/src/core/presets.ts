@@ -2,33 +2,31 @@ import type { LatencyPresetName } from '../shared/types';
 import type { PlatformInfo } from '../shared/capability';
 
 /**
- * 延迟预设（P4 参数化）。数值移植自底座项目调优结论：
- * balanced 即 neoruntime 的平滑优先参数（宽死区换稳定节奏，Wi-Fi 抖动链路验证）。
+ * Latency presets. The balanced profile favors smooth playback across jittery Wi-Fi links.
  */
 export interface LatencyParams {
-  /** 起播缓冲（ms） */
+  /** Startup buffer in milliseconds. */
   startBufferMs: number;
-  /** WebCodecs 展示前吸收网络抖动的延迟（ms） */
+  /** WebCodecs presentation jitter buffer in milliseconds. */
   jitterBufferMs: number;
-  /** 温和追帧阈值（ms，超过则 playbackRate 提速） */
+  /** Delay in milliseconds above which playback rate increases to catch up. */
   chaseStartMs: number;
-  /** 追帧倍率 */
+  /** Catch-up playback rate. */
   chaseRate: number;
-  /** 硬 seek 阈值（ms，超过则跳 live edge） */
+  /** Delay in milliseconds above which playback seeks to the live edge. */
   hardSeekMs: number;
-  /** 硬 seek 冷却（ms） */
+  /** Cooldown between hard seeks, in milliseconds. */
   seekCooldownMs: number;
-  /** live edge 后保留缓冲窗口（秒） */
+  /** Buffer retained behind the live edge, in seconds. */
   bufferWindowSec: number;
-  /** 输入帧队列上限（超限丢最老 30%） */
+  /** Maximum pending frame count. */
   maxPendingFrames: number;
-  /** iOS-WebKit 专项：playbackRate 追帧不可靠 → 低频 seek 替代（ne301 结论） */
+  /** Whether playback-rate catch-up is supported; Safari uses seeks instead. */
   usePlaybackRate: boolean;
 }
 
 const PRESET_VALUES: Record<LatencyPresetName, Omit<LatencyParams, 'usePlaybackRate'>> = {
-  // 无缓冲：到帧即渲染（零起播/零抖动缓冲），仅保留最小限度的追帧与硬 seek
-  // 保护。网络抖动会直接体现为画面波动，适合本机/局域网低延迟链路排查。
+  // No startup or jitter buffer. Network jitter directly affects playback.
   raw: {
     startBufferMs: 0,
     jitterBufferMs: 0,

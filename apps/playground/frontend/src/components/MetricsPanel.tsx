@@ -4,29 +4,40 @@ import type { CKStats } from '@/types';
 
 interface MetricsPanelProps {
   stats: CKStats | null;
-  first: number | null;
 }
 
-export function MetricsPanel({ stats, first }: MetricsPanelProps) {
-  const metrics: Array<[string, number | null | undefined, string]> = [
+export function MetricsPanel({ stats }: MetricsPanelProps) {
+  const dropRate = stats?.pipelineFramesIn ? (stats.droppedFrames / stats.pipelineFramesIn * 100).toFixed(1) : null;
+  const metrics: Array<[string, string | number | null | undefined, string]> = [
     ['输入帧率', stats?.fps, 'FPS'],
-    ['渲染帧率', stats?.renderedFps, 'FPS'],
+    ['绘制调用帧率', stats?.renderedFps, 'FPS'],
     ['接收速率', stats?.bitrateKBps, 'KB/s'],
     ['消息速率', stats?.pps, '条/s'],
-    ['累计接收', stats?.bytes == null ? null : Math.round(stats.bytes / 1024), 'KiB'],
     ['缓冲跨度', stats?.bufferedMs == null ? null : Math.round(stats.bufferedMs), 'ms'],
     ['距缓存末尾', stats?.latencyMs == null ? null : Math.round(stats.latencyMs), 'ms'],
     ['累计丢帧', stats?.droppedFrames, '帧'],
+    ['丢帧率', dropRate, '%'],
+    ['距上次绘制', stats?.drawTiming?.currentGapMs == null ? null : Math.round(stats.drawTiming.currentGapMs), 'ms'],
+    ['绘制间隔 P95', stats?.drawTiming?.p95GapMs == null ? null : Math.round(stats.drawTiming.p95GapMs), 'ms'],
+    ['绘制停顿次数', stats?.drawTiming?.stalls, '次'],
+    ['WASM 解码错误', stats?.decodeErrors, '次'],
     ['重连次数', stats?.reconnects, '次'],
     ['路径切换', stats?.fallbacks, '次'],
-    ['首帧事件', first, 'ms'],
   ];
   return <section className="panel metrics">
     <div className="metrics-head"><div><Icon icon={icons.activity} /><h2>实时指标</h2></div><span>实时更新 <i /></span></div>
     <div className="metric-grid">{metrics.map(([name, value, unit]) => <div className="metric" key={name}><span>{name}</span><div>{value ?? '—'} <small>{unit}</small></div></div>)}</div>
-    {stats?.wasmDrops && <p className="field-hint">WASM 丢帧原因：等待关键帧 {stats.wasmDrops.waitingForKeyframe} · 队列积压 {stats.wasmDrops.queueOverflow} · 等待配置 {stats.wasmDrops.beforeConfiguration} · 暂停 {stats.wasmDrops.suspended}</p>}
-    {stats?.wasmPerf && <p className="field-hint">WASM 性能（本次累计平均）：内核 {stats.wasmPerf.decodeMs?.toFixed(1) ?? '—'} ms · 往返 {stats.wasmPerf.roundTripMs?.toFixed(1) ?? '—'} ms · 渲染调用 {stats.wasmPerf.renderMs?.toFixed(1) ?? '—'} ms · 队列 {stats.wasmPerf.queue}（峰值 {stats.wasmPerf.peakQueue}）· 初始化 {stats.wasmPerf.initMs?.toFixed(0) ?? '—'} ms · 样本 {stats.wasmPerf.samples}。渲染调用时间不含 GPU 完成时间。</p>}
-    <p className="field-hint">距缓存末尾：MSE 中缓存末尾与播放位置的差值，约每秒采样；不含采集、编码和传输延迟。WebCodecs / WASM 暂无此值。</p>
-    <div className="metrics-foot"><span>首帧事件从点击开始测试计算，并非端到端延迟</span><span>路径切换计数包含初始路径选择；数据来自第 1 路播放器</span></div>
+    {(stats?.wasmDrops || stats?.wasmPerf) && <details className="metrics-details">
+      <summary>WASM 诊断</summary>
+      {stats.wasmDrops && <p>丢帧：等待关键帧 {stats.wasmDrops.waitingForKeyframe} · 队列积压 {stats.wasmDrops.queueOverflow} · 等待配置 {stats.wasmDrops.beforeConfiguration} · 暂停 {stats.wasmDrops.suspended}</p>}
+      {stats.wasmPerf && <p>累计平均：内核 {stats.wasmPerf.decodeMs?.toFixed(1) ?? '—'} ms · 往返 {stats.wasmPerf.roundTripMs?.toFixed(1) ?? '—'} ms · 绘制调用 {stats.wasmPerf.renderMs?.toFixed(1) ?? '—'} ms<br />队列 {stats.wasmPerf.queue}（峰值 {stats.wasmPerf.peakQueue}）· 初始化 {stats.wasmPerf.initMs?.toFixed(0) ?? '—'} ms · 样本 {stats.wasmPerf.samples}</p>}
+    </details>}
+    <details className="metrics-details">
+      <summary>指标说明</summary>
+      <p>数据来自第 1 路；路径切换次数包含初始选择。</p>
+      <p>丢帧率为当前管道丢帧数除以输入访问单元数，重建管道后重置，不含传输丢失。</p>
+      <p>绘制间隔 P95 为最近 5 秒已完成间隔的第 95 百分位；停顿统计超过 200 ms 的已完成间隔，暂停不计入，低帧率流可能自然超过阈值。绘制调用不代表 GPU 完成或屏幕呈现；MSE 不提供。</p>
+      <p>距缓存末尾仅适用于 MSE，不代表端到端延迟。</p>
+    </details>
   </section>;
 }

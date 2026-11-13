@@ -1,7 +1,7 @@
 /**
- * player 主入口。无 UI 引擎：数据面 + 事件面。
+ * Main entry point for the headless player engine and its events.
  * Vanilla: createPlayer(opts).attach('#el').then(play({ source }))
- * React/Vue: 见 'player/react' / 'player/vue' 子路径入口。
+ * React/Vue: see the 'player/react' and 'player/vue' entry points.
  */
 
 export { VERSION } from './version';

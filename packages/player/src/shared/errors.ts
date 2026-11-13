@@ -17,11 +17,11 @@ export type CKErrorCode =
 
 export interface CKError {
   code: CKErrorCode;
-  /** fatal=true：降级链已耗尽，播放停止；false：已被处理，仅通知 */
+  /** fatal=true means playback stopped after exhausting recovery; false reports a handled or recoverable error. */
   fatal: boolean;
   tech?: 'webcodecs' | 'mse' | 'wasm' | 'whep';
   detail?: unknown;
-  /** 引擎采取的恢复动作（人读） */
+  /** Human-readable recovery action taken by the engine. */
   recovery?: string;
 }
 

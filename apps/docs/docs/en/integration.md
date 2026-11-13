@@ -60,9 +60,9 @@ Set `audio` on the source to enable a separate PCM S16LE WebSocket channel, for 
 ## Troubleshooting
 
 - **Stuck buffering:** check the WebSocket, adapter, and whether the server sends parameter sets and a keyframe after connection.
-- **Protocol parse error:** check the binary message format. Select `ne301` explicitly; `auto` cannot identify every protocol.
+- **Protocol parse error:** check the binary message format. Select `annexb` or `avcc` for a known format; use a custom adapter for other protocols. `auto` cannot identify every protocol.
 - **No picture or decode errors:** inspect `error` and `fallback`, browser/stream compatibility, and Worker/WASM network requests.
 - **Stream switch fails:** handle `request-stream`, reply in time, and verify the server switched the encoding.
 - **No reconnect:** check the close code and `transport.reconnect`; normal close and superseded connections do not reconnect by default.
 
-See the [server contract (Chinese)](../zh/server-contract.md).
+See the [server integration requirements](./server-contract.md).

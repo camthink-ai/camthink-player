@@ -56,14 +56,14 @@ export class EventBus {
       try {
         handler(payload);
       } catch (err) {
-        // 宿主回调异常不应中断引擎
+        // A host callback exception must not interrupt the engine.
         // eslint-disable-next-line no-console
         console.error(`[player] event handler error (${String(key)})`, err);
       }
     }
   }
 
-  /** 是否有监听者（request-stream 无监听时立即按拒绝处理）。 */
+  /** Whether the event has listeners; an unhandled request-stream is declined immediately. */
   hasHandlers<K extends keyof CKEventMap>(key: K): boolean {
     const set = this.handlers.get(key as string);
     return !!set && set.size > 0;

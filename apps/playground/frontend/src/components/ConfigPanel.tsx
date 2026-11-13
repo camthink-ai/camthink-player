@@ -67,7 +67,8 @@ export function ConfigPanel({ cfg, update, devices, cameraHint, onRefreshCameras
         <Field label="流协议">{select('adapter', adapterOptions)}</Field>
       </div>
       {cfg.adapter === 'auto' && <p className="field-hint">自动识别 Annex B 和 AVCC。{cfg.source !== 'dump' ? '本机测试流使用 Annex B 封装。' : ''}</p>}
-      {cfg.source === 'dump' && <><Field label="每条消息跳过的帧头字节数"><Input type="number" min={0} max={65536} step={1} value={cfg.headerBytes} onChange={e => update('headerBytes', e.target.value)} /></Field><p className="field-hint">按输入协议填写固定帧头长度；0 表示不跳过。不解析帧头中的时间戳。</p></>}
+      {cfg.source === 'dump' && <><Field label="每条消息跳过的帧头字节数"><Input type="number" min={0} max={65536} step={1} value={cfg.headerBytes} onChange={e => update('headerBytes', e.target.value)} /></Field><p className="field-hint">按输入协议填写固定帧头长度；0 表示不跳过。</p></>}
+      {cfg.source === 'dump' && (cfg.adapter === 'avcc' || cfg.adapter === 'auto') && <><Field label="帧头 PTS 偏移 / 字节（可选）"><Input type="number" min={0} step={1} value={cfg.ptsOffset} onChange={e => update('ptsOffset', e.target.value)} placeholder="留空表示不读取" /></Field><p className="field-hint">适用于每条消息一个 AVCC 访问单元；读取帧头内 4 字节大端、90 kHz PTS。</p></>}
       {cfg.source !== 'dump' && <>
         <div className="form-grid"><Field label="宽度 / px">{number('width', 160, 3840)}</Field><Field label="高度 / px">{number('height', 120, 2160)}</Field></div>
         <div className="form-grid three"><Field label="帧率">{number('fps', 1, 60)}</Field><Field label="码率 / kbps">{number('bitrate', 100, 30000)}</Field><Field label="GOP / 帧">{number('gop', 1, 600)}</Field></div>

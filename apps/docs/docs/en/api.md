@@ -36,7 +36,11 @@ console.log(VERSION);
 | `error` | `{ code, fatal, tech?, detail?, recovery? }`; `fatal: false` means recovery is being handled. |
 | `request-stream` | Host stream-switch request with target `codec`, `reason`, and `current`. |
 
-`CKStats` includes `state`, `tech`, `codec`, `fps`, `renderedFps`, `pps`, `bitrateKBps`, `bytes`, `latencyMs`, `bufferedMs`, `droppedFrames`, `fallbacks`, and `reconnects`; WASM may also include `wasmDrops`. `latencyMs` measures MSE buffer end minus playback position, not end-to-end latency, and is `null` outside MSE. `renderedFps` is `null` for MSE.
+`CKStats` includes `state`, `tech`, `codec`, `fps`, `renderedFps`, `pps`, `bitrateKBps`, `bytes`, `latencyMs`, `bufferedMs`, `droppedFrames`, `fallbacks`, and `reconnects`; `pipelineFramesIn` is available while a pipeline exists, and WASM may also include `wasmDrops`. `pipelineFramesIn` and `droppedFrames` are current-pipeline counts that reset when the pipeline is rebuilt; they exclude frames lost in transit. `latencyMs` measures MSE buffer end minus playback position, not end-to-end latency, and is `null` outside MSE. `renderedFps` is `null` for MSE.
+
+Canvas pipelines also provide `drawTiming`: time since the last draw call, the P95 completed draw interval over the last five seconds, and the number of completed intervals over 200 ms. Pauses are excluded. These describe drawing calls, not GPU completion or screen presentation; low-frame-rate streams may naturally exceed the threshold. WASM also reports `decodeErrors`, a count of decode errors, not dropped frames. These counters reset when the pipeline is rebuilt.
+
+WASM may also expose `wasmPerf`: `decodeMs`, `roundTripMs`, and `renderMs` are cumulative average durations in milliseconds; `queue` and `peakQueue` describe outstanding work, `samples` counts decode timing samples, and `initMs` is initialization time. Durations without data are `null`. These values reset when the pipeline is rebuilt.
 
 ## Stream fallback
 

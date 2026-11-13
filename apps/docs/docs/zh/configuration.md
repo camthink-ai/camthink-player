@@ -13,13 +13,14 @@ const player = createPlayer({
 
 | 选项 | 说明 |
 | --- | --- |
-| `latency` | `ultra`、`balanced`（默认）或 `stable`；由低延迟逐步偏向抗抖动。 |
+| `latency` | `raw`、`ultra`、`balanced`（默认）或 `stable`；`raw` 不设置起播和抖动缓冲，网络波动会更明显。其余预设由低延迟逐步偏向抗抖动。 |
 | `fallback.techChain` | 可选的解码技术优先序，如 `['webcodecs', 'mse', 'wasm']`；不指定时按能力选择。 |
 | `fallback.allowStreamFallback` | 默认 `true`，允许请求宿主切换编码。 |
 | `fallback.allowQualityFallback` | 默认 `true`，控制自动使用 WASM 的策略；显式技术链单独控制。 |
 | `fallback.maxInternalRestarts` | 同一技术内部重启上限，默认 3。 |
 | `logLevel` | `debug`、`info`、`warn`（默认）或 `silent`。 |
-| `wasm.kernelBaseUrl` | 自定义 `decoder.js` 和 `decoder.wasm` 所在目录，应以 `/` 结尾；还需确保打包部署后的 WASM Worker 资源可访问。 |
+| `wasm.kernelBaseUrl` | 自定义解码器资源目录，应以 `/` 结尾；WASM Worker 仍需在模块相对路径下可访问。 |
+| `wasm.threads` | WASM 解码线程数，`0` 使用单线程；大于 1 时需要跨源隔离及多线程资源。未指定时在支持的隔离环境自动选择，否则使用单线程。 |
 
 ## 播放源
 
@@ -54,10 +55,25 @@ await player.play({
 adapter: { name: 'avcc', options: { headerBytes: 18 } }
 ```
 
-`headerBytes` 默认为 0，范围为 0–65536。播放器对每条消息跳过指定字节后再解析码流，不会读取帧头中的时间戳或其他信息；帧头长度变化或需要解析帧头时应使用自定义适配器。
+`headerBytes` 默认为 0，范围为 0–65536。播放器对每条消息跳过指定字节后再解析码流。AVCC 每条消息为一个访问单元时，可选 `ptsOffset` 指定帧头内 4 字节大端、90 kHz PTS 的偏移；例如 `{ name: 'avcc', options: { headerBytes: 18, ptsOffset: 6 } }`，也可用于自动识别 AVCC。帧头长度变化或需要其他协议解析时应使用自定义适配器。
 
 例如 `adapter: { name: 'auto', options: { maxBytes: 8388608, maxMessages: 120 } }`。自动识别会缓存并重放消息，识别失败或超过上限会报 `PROTOCOL_PARSE_ERROR`。自定义适配器实现 `SourceAdapter` 的 `name`、`push(chunk)` 和 `reset()`，通过异步工厂提供，例如 `adapter: () => import('./my-adapter')`；模块默认导出为适配器**实例**。自定义适配器在主线程路径运行。
 
 ## 资源部署
 
-构建时 `dist/wasm-kernel/` 包含 WASM 内核资源，传输还使用 `ws-worker.js`。将应用部署到服务器时，确认打包器保留并正确提供这些资源，尤其是自定义 `kernelBaseUrl` 的场景。
+构建播放器后，`packages/player/dist/` 包含 `ws-worker.js` 和 `wasm-kernel/` 目录。应用打包时需要保留播放器模块与它们之间的相对关系；`kernelBaseUrl` 只指定解码器资源目录，不会改变 `kernel-worker.js` 的加载路径。Worker 或资源加载失败可能导致对应播放路径不可用。
+
+例如，使用 Vite 的应用可以将内核资源复制到应用的 `public` 目录，并指定资源地址（在仓库根目录执行）：
+
+```bash
+pnpm build
+# 将 packages/player/dist/wasm-kernel 目录复制到应用的 public/wasm-kernel
+```
+
+```ts
+const player = createPlayer({ wasm: { kernelBaseUrl: '/wasm-kernel/' } });
+```
+
+这只解决解码器资源目录；还需检查打包器生成的 `kernel-worker.js` 与 `ws-worker.js` 请求是否成功。保留完整 `wasm-kernel/` 目录，确保多线程资源与 Worker 可以相互加载。部署后在浏览器 Network 面板检查实际 URL、响应状态和 `.wasm` 的 `application/wasm` MIME 类型。若应用部署在子路径，应将上例替换为该子路径下的实际地址。
+
+多线程解码需要安全上下文、`SharedArrayBuffer` 和跨源隔离；服务端通常需要设置 `Cross-Origin-Opener-Policy: same-origin` 和 `Cross-Origin-Embedder-Policy: require-corp`，并确保跨源资源符合相应策略。检查 `window.crossOriginIsolated`；不满足条件时使用单线程。

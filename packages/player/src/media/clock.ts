@@ -54,10 +54,12 @@ export class MediaClock {
   private lastMeasuredFps: number | null = null;
   private fpsStreak = 0;
   private fpsFromPts = false;
+  private ptsBacktracks = 0;
 
   // 到达节奏帧率估计（EWMA）
   private ewmaFps: number | null = null;
   private lastArrivalMs: number | null = null;
+  private arrivals: number[] = [];
 
   constructor(opts: MediaClockOptions = {}) {
     this.detectedFps = opts.initialFps ?? 30;
@@ -74,8 +76,10 @@ export class MediaClock {
     this.lastMeasuredFps = null;
     this.fpsStreak = 0;
     this.fpsFromPts = false;
+    this.ptsBacktracks = 0;
     this.ewmaFps = null;
     this.lastArrivalMs = null;
+    this.arrivals = [];
   }
 
   get fps(): number {
@@ -86,6 +90,10 @@ export class MediaClock {
   next(pts90k?: number): FrameTiming {
     // —— 到达节奏测量（始终进行，供 PTS 不可信时使用） ——
     const nowMs = this.now();
+    if (this.lastArrivalMs !== null && (nowMs < this.lastArrivalMs || nowMs - this.lastArrivalMs > 1000)) this.arrivals = [];
+    this.arrivals.push(nowMs);
+    while (this.arrivals.length > 2 && nowMs - this.arrivals[0] > 2000) this.arrivals.shift();
+    if (this.arrivals.length > 256) this.arrivals.shift();
     if (this.lastArrivalMs !== null) {
       const dt = nowMs - this.lastArrivalMs;
       if (dt >= ARRIVAL_DT_MIN && dt <= ARRIVAL_DT_MAX) {
@@ -94,15 +102,24 @@ export class MediaClock {
       }
     }
     this.lastArrivalMs = nowMs;
+    const arrivalSpan = nowMs - this.arrivals[0];
+    const windowFps = arrivalSpan >= 500 ? (this.arrivals.length - 1) * 1000 / arrivalSpan : null;
 
     // —— PTS 可信性判定与帧率来源选择 ——
     if (pts90k !== undefined) {
       if (this.firstPts === undefined) this.firstPts = pts90k;
       if (this.lastPts !== undefined) {
-        const diff = pts90k - this.lastPts;
-        if (diff >= PTS_DIFF_MIN && diff <= PTS_DIFF_MAX) {
+        // The protocol timestamp may wrap at 2^32; interpret short deltas modulo 2^32.
+        const diff = (pts90k - this.lastPts) | 0;
+        if (diff < 0) {
+          this.ptsBacktracks++;
+          this.fpsFromPts = false;
+        }
+        // Presentation order may differ from decode order. A negative interval
+        // with a useful magnitude is still evidence of a fine-grained PTS.
+        if (Math.abs(diff) >= PTS_DIFF_MIN && Math.abs(diff) <= PTS_DIFF_MAX) {
           this.validPtsDiffs += 1;
-          const measured = Math.round(90000 / diff);
+          const measured = diff > 0 ? Math.round(90000 / diff) : 0;
           if (measured >= FPS_MIN && measured <= FPS_MAX) {
             // 设备按解码序推流时（显示重排在渲染层做），到达序 PTS 差值正负交错，
             // 单个差值测得的"帧率"是噪声（实测 10/8fps 来回跳）——只有连续一致
@@ -112,10 +129,15 @@ export class MediaClock {
                 ? this.fpsStreak + 1
                 : 1;
             this.lastMeasuredFps = measured;
-            if (this.fpsStreak >= PTS_FPS_STREAK) {
+            // Reordered presentation timestamps do not describe decode-order frame intervals.
+            if (this.ptsBacktracks < 2 && this.fpsStreak >= PTS_FPS_STREAK) {
               this.detectedFps = measured;
               this.fpsFromPts = true;
             }
+          }
+          if (diff < 0) {
+            this.fpsStreak = 0;
+            this.lastMeasuredFps = null;
           }
           if (this.validPtsDiffs >= PTS_TRUST_THRESHOLD) this.ptsTrusted = true;
         } else {
@@ -130,8 +152,9 @@ export class MediaClock {
       this.lastPts = pts90k;
     }
 
-    if (!this.fpsFromPts && this.ewmaFps !== null) {
-      const clamped = Math.min(FPS_MAX, Math.max(FPS_MIN, Math.round(this.ewmaFps)));
+    const arrivalFps = windowFps ?? this.ewmaFps;
+    if (!this.fpsFromPts && arrivalFps !== null) {
+      const clamped = Math.min(FPS_MAX, Math.max(FPS_MIN, Math.round(arrivalFps)));
       if (clamped !== this.detectedFps) this.detectedFps = clamped;
     }
 

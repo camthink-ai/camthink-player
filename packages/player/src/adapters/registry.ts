@@ -5,7 +5,7 @@ import { createAvccAdapter } from './avcc';
 
 export type AdapterFactory = (options?: Record<string, unknown>) => SourceAdapter;
 
-/** 内置适配器注册表。Worker 与主线程回退路径共用。 */
+/** Built-in adapter registry shared by the worker and main-thread fallback. */
 export const BUILTIN_ADAPTERS: Record<string, AdapterFactory> = {
   auto: (options) => createAutoAdapter(options),
   annexb: (options) => createAnnexbAdapter((options ?? {}) as never),
@@ -20,11 +20,19 @@ export function createBuiltinAdapter(desc: AdapterDescriptor): SourceAdapter | n
   if (typeof headerBytes !== 'number' || !Number.isSafeInteger(headerBytes) || headerBytes < 0 || headerBytes > 65536) {
     throw new Error('headerBytes must be an integer between 0 and 65536');
   }
+  const ptsOffset = desc.options?.ptsOffset;
+  if (ptsOffset !== undefined && ((desc.name !== 'avcc' && desc.name !== 'auto') || typeof ptsOffset !== 'number' || !Number.isSafeInteger(ptsOffset) || ptsOffset < 0 || ptsOffset + 4 > headerBytes)) {
+    throw new Error('ptsOffset requires AVCC or auto and a 4-byte timestamp within the message header');
+  }
   if (headerBytes === 0) return adapter;
   return {
     name: adapter.name,
     ...(adapter.isDetecting ? { isDetecting: () => adapter.isDetecting!() } : {}),
-    push(chunk) { return chunk.length > headerBytes ? adapter.push(chunk.subarray(headerBytes)) : []; },
+    push(chunk) {
+      if (chunk.length <= headerBytes) return [];
+      const timestamp = typeof ptsOffset === 'number' ? { pts90k: new DataView(chunk.buffer, chunk.byteOffset + ptsOffset, 4).getUint32(0, false) } : undefined;
+      return adapter.push(chunk.subarray(headerBytes), timestamp);
+    },
     reset() { adapter.reset(); },
   };
 }

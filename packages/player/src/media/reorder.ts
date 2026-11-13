@@ -1,32 +1,26 @@
 /**
- * PTS 显示重排缓冲。
+ * PTS-based presentation reorder buffer.
  *
- * Hailo 系设备按**解码序**推流（帧间参考先行），头部 PTS 是**显示序**：
- * 实测到达序 PTS 乱序率 ~48%、组内轮转（组最小槽到达时落后已见最大 PTS
- * 10 槽 = 30000 ticks）。解码输出必须按 PTS 升序释放才是时间连续的画面：
- * 直接按解码序渲染 = 时序来回跳（观感即"掉帧"），而先按 PTS 排序再送解码
- * 会打断参考链（实测 48% 帧不可解码）。
+ * Some devices send frames in decode order while assigning PTS in presentation order.
+ * Preserve decode order for reference frames, then reorder decoder output by PTS.
  *
- * 释放规则：队首 PTS 落后"已见最大 PTS"超过 releaseWindow 即释放。窗口必须
- * ≥ 流的最大回退深度（本设备实测 30000），代价是重排上界延迟（约一个轮转组
- * 周期）；释放常成组突发，由呈现层按 PTS 节奏摊平（PacedPresenter）。
- * 关键帧解码完成时可用 flushBefore 冲刷旧 GOP（解码序保证旧 GOP 帧已全部到达）。
- * u32 90kHz 时间戳的回绕用差值 int32 化比较（单次回绕内正确）。
+ * Release frames once their PTS trails the maximum seen by the release window.
+ * The window must cover the stream's maximum reordering depth, adding latency.
+ * PacedPresenter can smooth burst releases. flushBefore can drain an old GOP.
+ * Signed differences handle unsigned 32-bit timestamp wraparound.
  */
 
 export interface PtsReorderOptions<T = unknown> {
-  /** 释放窗口（90kHz ticks）：队首落后已见最大 PTS 达此值即释放。默认 333ms。 */
+  /** Release window in 90 kHz ticks; defaults to 333 ms. */
   releaseWindowTicks?: number;
-  /** 缓冲深度硬上限：超过立即释放最旧帧（内存与延迟上界）。默认 16。 */
+  /** Maximum buffer depth; excess oldest frames are released immediately. Defaults to 16. */
   maxDepth?: number;
   /**
-   * 时间轴大幅回跳判定阈值（90kHz ticks）：新帧 PTS 落后已见最大 PTS 超过此值
-   * 视为流重启/循环回放（正常乱序深度 ≤ 释放窗口），丢弃全部缓冲并重置基点。
-   * 不重置的话 maxSeen 永不回落，此后所有帧都会"落后超窗"被立即释放，
-   * 重排永久失效（画面退化为解码序 = 持续回退抖动）。默认 667ms。
+   * Backward PTS jump threshold in 90 kHz ticks. A larger jump resets the buffer
+   * for a stream restart or loop. Defaults to 667 ms.
    */
   resetThresholdTicks?: number;
-  /** 流重启丢弃缓冲时的回收回调（yuv 缓冲等资源）。 */
+  /** Recycle resources discarded when the stream restarts. */
   onDiscard?: (items: T[]) => void;
 }
 
@@ -45,7 +39,7 @@ export class PtsReorderBuffer<T> {
   private readonly maxDepth: number;
   private readonly resetThreshold: number;
   private readonly onDiscard: ((items: T[]) => void) | null;
-  private buf: Entry<T>[] = []; // 按 pts 升序维护
+  private buf: Entry<T>[] = []; // Sorted by PTS.
   private maxSeen: number | null = null;
 
   constructor(opts: PtsReorderOptions<T> = {}) {
@@ -59,14 +53,14 @@ export class PtsReorderBuffer<T> {
     return this.buf.length;
   }
 
-  /** u32 回绕感知序比较：a 是否在 b 之前。 */
+  /** Compare timestamps while accounting for unsigned 32-bit wraparound. */
   private before(a: number, b: number): boolean {
     return ((a - b) | 0) < 0;
   }
 
-  /** 解码完成序插入一帧，返回本次应释放的帧（PTS 升序）。 */
+  /** Insert a decoded frame and return releasable frames in PTS order. */
   push(pts: number, item: T): ReleasedEntry<T>[] {
-    // 时间轴大幅回跳（流重启/循环回放）：maxSeen 若不重置会永久压死释放窗口
+    // Reset the release window after a large backward timeline jump.
     if (this.maxSeen !== null && ((this.maxSeen - pts) | 0) > this.resetThreshold) {
       const dropped = this.buf;
       this.buf = [];
@@ -80,14 +74,14 @@ export class PtsReorderBuffer<T> {
     return this.release();
   }
 
-  /** 释放 PTS 严格早于给定值的帧（关键帧到达后冲刷旧 GOP）。 */
+  /** Release frames strictly earlier than the given PTS. */
   flushBefore(pts: number): ReleasedEntry<T>[] {
     const out: ReleasedEntry<T>[] = [];
     while (this.buf.length > 0 && this.before(this.buf[0].pts, pts)) out.push(this.buf.shift()!);
     return out;
   }
 
-  /** 释放全部（挂起/销毁）。 */
+  /** Release all buffered frames. */
   flush(): ReleasedEntry<T>[] {
     const out = this.buf.slice();
     this.buf = [];
@@ -97,7 +91,7 @@ export class PtsReorderBuffer<T> {
   private release(): ReleasedEntry<T>[] {
     const out: ReleasedEntry<T>[] = [];
     while (this.buf.length > 0) {
-      // 队首落后 maxSeen 不足一个窗口：更早的帧仍可能到来
+      // Earlier frames may still arrive while the queue head is within the window.
       const behind = (this.maxSeen! - this.buf[0].pts) | 0;
       if (behind < this.window) break;
       out.push(this.buf.shift()!);

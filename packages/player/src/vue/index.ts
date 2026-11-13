@@ -1,5 +1,5 @@
 /**
- * Vue 3 适配层。用法：
+ * Vue 3 integration. Usage:
  *   const { container, stats, state } = useCKPlayer({ source, latency: 'balanced' });
  *   <template><div ref="container" style="width:640px;height:360px" /></template>
  */

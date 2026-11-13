@@ -12,6 +12,15 @@ const capability: CapabilityProfile = {
 };
 
 describe('initial stream frame', () => {
+  it('reports input and dropped counts from the same current pipeline', () => {
+    const player = new CKPlayer();
+    const internal = player as unknown as { pipeline: Pipeline | null };
+    expect(player.getStats().pipelineFramesIn).toBeUndefined();
+    internal.pipeline = { stats: () => ({ framesIn: 100, framesOut: 90, dropped: 10 }), latencyInfo: () => ({ latencyMs: null, bufferedMs: null }) } as unknown as Pipeline;
+    expect(player.getStats()).toMatchObject({ pipelineFramesIn: 100, droppedFrames: 10 });
+    internal.pipeline = { stats: () => ({ framesIn: 5, framesOut: 5, dropped: 0 }), latencyInfo: () => ({ latencyMs: null, bufferedMs: null }) } as unknown as Pipeline;
+    expect(player.getStats()).toMatchObject({ pipelineFramesIn: 5, droppedFrames: 0 });
+  });
   it('delivers the initial keyframe to the newly selected decoder', () => {
     const player = new CKPlayer();
     const internal = player as unknown as {

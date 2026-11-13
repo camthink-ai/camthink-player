@@ -58,11 +58,13 @@ export function ViewerPanel({ viewRef, extraViews, channelCount, channels, state
         const channelState = channel === 1 ? state : channels[channel]?.state ?? 'idle';
         const showEmpty = !['playing', 'paused', 'degraded'].includes(channelState);
         const detail = channel === 1 ? undefined : channels[channel];
+        const renderedFps = channel === 1 ? stats?.renderedFps : detail?.renderedFps;
         return <div key={channel} className={`preview-tile${channel === selected ? ' selected' : ''}`}>
           <div className="preview-target" ref={channel === 1 ? viewRef : el => { extraViews.current[channel] = el; }} />
           {showEmpty && <div className="preview-empty"><Icon icon={icons.scanLine} /><span>{channelState === 'connecting' || channelState === 'buffering' ? '正在等待画面' : detail?.error || '暂无预览画面'}</span></div>}
+          {!showEmpty && <div className="preview-fps" title="每秒绘制调用次数，不代表实际屏幕呈现帧率">绘制 {renderedFps ?? '—'} FPS</div>}
           {channelCount > 1 && <button type="button" className="preview-select" aria-label={`放大第 ${channel} 路`} aria-pressed={channel === selected} onClick={() => setSelected(channel)}>
-            <span>第 {channel} 路</span><span>{stateLabels[channelState as TestbedState] || channelState}{detail?.error ? ` · ${detail.error}` : ''}{(channel === 1 ? stats?.renderedFps : detail?.renderedFps) != null ? ` · ${channel === 1 ? stats?.renderedFps : detail?.renderedFps} FPS` : ''}</span>
+            <span>第 {channel} 路</span><span>{stateLabels[channelState as TestbedState] || channelState}{detail?.error ? ` · ${detail.error}` : ''}</span>
           </button>}
         </div>;
       })}

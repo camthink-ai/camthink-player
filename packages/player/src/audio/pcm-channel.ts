@@ -1,6 +1,6 @@
 /**
- * PCM 音频通道：WS 收 S16LE 裸 PCM → AudioWorklet 播放（Blob 内联 worklet，无独立资产）。
- * 可配置开关由 source.audio 控制（配置即开启，enabled:false 可临时关）。
+ * PCM audio channel: receive raw S16LE over WebSocket and play it in an inline
+ * AudioWorklet. Configure source.audio to enable it, or set enabled to false.
  */
 
 import { PcmRing } from './pcm-ring';
@@ -13,7 +13,7 @@ export interface PcmAudioOptions {
   url: string;
   sampleRate?: number;
   channels?: number;
-  /** 起播/欠载预缓冲（ms） */
+  /** Prebuffer duration in milliseconds for startup and underruns. */
   prebufferMs?: number;
   reconnect?: Partial<typeof DEFAULT_RECONNECT_POLICY>;
 }
@@ -44,7 +44,7 @@ class CKPcmProcessor extends AudioWorkletProcessor {
     const out = outputs[0][0];
     if (this.frames < this.prebufferFrames) {
       out.fill(0);
-      return true; // 预缓冲中
+      return true; // Prebuffering.
     }
     let off = 0;
     while (off < out.length && this.queue.length > 0) {
@@ -139,12 +139,12 @@ export class PcmAudioChannel {
     }
   }
 
-  /** 当前缓冲深度（ms）——A/V 同步用 */
+  /** Current buffered duration in milliseconds for A/V synchronization. */
   get bufferedMs(): number {
     return this.ring.bufferedMs;
   }
 
-  /** 音频主时钟是否在跑（有输出） */
+  /** Whether the audio master clock is running and producing output. */
   get active(): boolean {
     return !!this.node && !this.closed;
   }

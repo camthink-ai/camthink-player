@@ -1,6 +1,6 @@
 /**
- * PCM 环形缓冲与格式转换（纯逻辑，可单测）。
- * 抖动策略（移植 ne301 结论）：起播预缓冲，欠载重新预缓冲，超限丢最旧。
+ * PCM ring buffer and format conversion. Prebuffer at startup and after an
+ * underrun; discard the oldest samples when the buffer exceeds its limit.
  */
 
 export class PcmRing {
@@ -12,7 +12,7 @@ export class PcmRing {
     this.sampleRate = sampleRate;
   }
 
-  /** S16LE interleaved → Float32（当前仅单声道消费首通道） */
+  /** Convert interleaved S16LE to Float32; currently only the first channel is consumed. */
   static toFloat(int16: Int16Array): Float32Array {
     const out = new Float32Array(int16.length);
     for (let i = 0; i < int16.length; i++) out[i] = int16[i] / 32768;
@@ -29,7 +29,7 @@ export class PcmRing {
     }
   }
 
-  /** 取出至多 n 帧；不足返回实际取出的拼接 */
+  /** Read up to n frames, returning only the available samples. */
   pull(n: number): Float32Array | null {
     if (this.chunks.length === 0) return null;
     const out = new Float32Array(Math.min(n, this.frames));

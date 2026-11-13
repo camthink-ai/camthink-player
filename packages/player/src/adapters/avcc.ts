@@ -6,10 +6,10 @@ export function createAvccAdapter(): SourceAdapter {
   const framer = new NaluFramer({ framing: 'message' });
   return {
     name: 'avcc',
-    push(chunk: Uint8Array): EncodedFrame[] {
+    push(chunk: Uint8Array, timestamp?: { pts90k?: number; dts90k?: number }): EncodedFrame[] {
       const annexb = normalizeToAnnexB(chunk);
-      const frames = framer.push(annexb);
-      return [...frames, ...framer.endMessage()];
+      const frames = framer.push(annexb, timestamp);
+      return [...frames, ...framer.endMessage(timestamp)];
     },
     reset() {
       framer.reset();

@@ -1,36 +1,36 @@
 /**
- * player 全库数据契约（P1 原则：NALU 在适配层解析一次，下游只消费索引）。
+ * Shared player contracts. NAL units are parsed once in the adapter and indexed for downstream consumers.
  */
 
 export type VideoCodec = 'h264' | 'h265';
 
 export type TechKind = 'webcodecs' | 'mse' | 'wasm' | 'whep';
 
-/** 一条 NALU 的索引项。offset 指向 4 字节起始码首字节（规范帧内已统一为 4 字节起始码）。 */
+/** A NAL unit index; offset points to its normalized four-byte start code. */
 export interface NaluIndex {
-  /** 起始码在 EncodedFrame.data 中的偏移 */
+  /** Start-code offset in EncodedFrame.data. */
   offset: number;
-  /** 含起始码在内到下一条 NALU（或帧尾）的字节数 */
+  /** Number of bytes including the start code, up to the next NAL unit or frame end. */
   size: number;
   /** h264: header & 0x1f；h265: (header >> 1) & 0x3f */
   type: number;
 }
 
-/** 适配层输出的规范帧：一个 AnnexB 访问单元（AU），NALU 已解析索引。 */
+/** Normalized adapter output: one Annex B access unit with indexed NAL units. */
 export interface EncodedFrame {
   codec: VideoCodec;
-  /** 规范化 AnnexB 数据（4 字节起始码），transferable */
+  /** Normalized Annex B data with four-byte start codes; transferable. */
   data: Uint8Array;
   nalus: NaluIndex[];
   keyframe: boolean;
-  /** 设备时间戳（90kHz），存在且通过可信性校验时才有值 */
+  /** Device timestamp in 90 kHz units, when available and validated. */
   pts90k?: number;
   dts90k?: number;
-  /** 适配层实例内的单调序号 */
+  /** Monotonically increasing sequence number within the adapter instance. */
   seq: number;
 }
 
-/** 从流中解析出的静态描述（SPS 级）。 */
+/** Static stream metadata parsed from SPS. */
 export interface StreamMeta {
   codec: VideoCodec;
   width: number;
@@ -52,44 +52,50 @@ export interface CKStats {
   state: PlayerState;
   tech: TechKind | null;
   codec: VideoCodec | null;
-  /** 适配层产出帧速率（帧/秒，1Hz 采样） */
+  /** Adapter output rate in frames per second, sampled once per second. */
   fps: number;
-  /** Canvas 管道上一采样周期实际绘制的帧率；MSE 不提供。 */
+  /** Canvas draw calls per second during the previous sampling interval; unavailable for MSE. */
   renderedFps: number | null;
-  /** 传输层包速率（消息/秒） */
+  /** Transport message rate per second. */
   pps: number;
-  /** 传输层带宽估算（kB/s） */
+  /** Estimated transport throughput in kB/s. */
   bitrateKBps: number;
-  /** 已接收字节数 */
+  /** Bytes received. */
   bytes: number;
-  /** MSE 缓冲末尾与播放位置之差（ms），不含端到端延迟；其他管道为 null。 */
+  /** MSE buffer end minus playback position in milliseconds, excluding end-to-end latency; null for other pipelines. */
   latencyMs: number | null;
-  /** MSE 首缓存区间起点至末区间终点的跨度（ms），可能包含间隙。 */
+  /** Span in milliseconds from the first MSE buffered range start to the last range end, including any gaps. */
   bufferedMs: number | null;
-  /** 因缓冲上限/首 IDR 前丢弃的帧数 */
+  /** Frames dropped due to buffering limits or before the first IDR. */
   droppedFrames: number;
-  /** WASM 丢帧原因计数；其他管道不提供。 */
+  /** Access units received by the current pipeline; reset when the pipeline is rebuilt. */
+  pipelineFramesIn?: number;
+  /** Canvas draw-call intervals; P95 covers the last five seconds, and stalls count completed intervals over 200 ms. */
+  drawTiming?: { currentGapMs: number | null; p95GapMs: number | null; stalls: number };
+  /** Decode errors reported by the current WASM pipeline; not equivalent to dropped frames. */
+  decodeErrors?: number;
+  /** WASM drop counts by reason; unavailable for other pipelines. */
   wasmDrops?: { beforeConfiguration: number; waitingForKeyframe: number; queueOverflow: number; suspended: number };
   /** WASM timings are cumulative per-session averages in milliseconds. */
   wasmPerf?: { decodeMs: number | null; roundTripMs: number | null; renderMs: number | null; queue: number; peakQueue: number; samples: number; initMs: number | null };
-  /** 已发生的技术级降级次数 */
+  /** Number of technology fallback transitions. */
   fallbacks: number;
-  /** 重连次数 */
+  /** Number of reconnects. */
   reconnects: number;
 }
 
 // ---------------------------------------------------------------------------
-// 适配器（SourceAdapter）：把私有帧头协议翻译成 EncodedFrame。
-// 运行在 Transport Worker 内（或主线程回退路径），push 一次 = 一条 WS 消息。
+// SourceAdapter converts stream protocols into EncodedFrame objects.
+// Runs in the transport worker or main-thread fallback; each push receives one WebSocket message.
 // ---------------------------------------------------------------------------
 
 export interface SourceAdapter {
   readonly name: string;
   /** Optional detection state used to bound startup waiting. */
   isDetecting?(): boolean;
-  /** 处理一条传输层二进制消息，返回完整产出的帧（data 可被 transfer）。 */
-  push(chunk: Uint8Array): EncodedFrame[];
-  /** 重连后调用：清状态、重新等待参数集与 IDR。 */
+  /** Process a binary transport message and return complete frames with transferable data. */
+  push(chunk: Uint8Array, timestamp?: { pts90k?: number; dts90k?: number }): EncodedFrame[];
+  /** Reset state after reconnecting and wait for parameter sets and an IDR. */
   reset(): void;
 }
 
@@ -104,7 +110,7 @@ export interface AdapterDescriptor {
 }
 
 // ---------------------------------------------------------------------------
-// 传输层
+// Transport
 // ---------------------------------------------------------------------------
 
 export type TransportStatus =
@@ -122,19 +128,19 @@ export interface ReconnectPolicy {
   maxDelayMs: number;
   jitterMs: number;
   maxAttempts: number;
-  /** 重试窗口长度：窗口滑过后计数归零 */
+  /** Retry window duration; the count resets after the window expires. */
   windowMs: number;
   supersededCodes: number[];
   supersededReasons: string[];
   /**
-   * 1000–1005 正常关闭后是否仍重连（默认 false：契约语义为服务端策略性关闭）。
-   * 电池类设备（30 秒会话制）应开启：正常关闭 = "本段结束，想看请重连"。
+   * Whether to reconnect after a normal close (codes 1000–1005); defaults to false.
+   * Enable this for devices that routinely close short sessions and expect clients to reconnect.
    */
   reconnectOnNormalClose: boolean;
 }
 
 // ---------------------------------------------------------------------------
-// Worker 协议（transport-ws）
+// Worker protocol (transport-ws)
 // ---------------------------------------------------------------------------
 
 export type WorkerCommand =
@@ -152,7 +158,7 @@ export type WorkerEvent =
   | { ev: 'stats'; bytes: number; messages: number };
 
 // ---------------------------------------------------------------------------
-// 对外配置
+// Public configuration
 // ---------------------------------------------------------------------------
 
 export type LatencyPresetName = 'raw' | 'ultra' | 'balanced' | 'stable';
@@ -163,53 +169,51 @@ export interface CKSource {
   transport: {
     type: 'ws';
     url: string;
-    /** 覆盖重连策略（可选） */
+    /** Optional reconnect policy overrides. */
     reconnect?: Partial<ReconnectPolicy>;
   };
-  /** 码流适配器，默认自动识别。 */
+  /** Stream adapter; defaults to automatic detection. */
   adapter?: AdapterRef;
-  /** 'auto'：由首帧嗅探决定（默认） */
+  /** 'auto' detects the codec from the first frame (default). */
   codec?: VideoCodec | 'auto';
   /**
-   * live（默认）：低延迟追帧策略；
-   * playback：全量缓冲、禁追帧，支持 seek/倍速（技术固定 MSE）
+   * live (default): low-latency live-edge tracking;
+   * playback: full buffering without live-edge tracking, with seek and speed controls (MSE only).
    */
   mode?: PlayMode;
-  /** 音频（可选，配置即开启；PCM S16LE 裸流通道） */
+  /** Optional raw PCM S16LE audio channel; configuring it enables audio. */
   audio?: {
-    /** 显式开关（默认 true；置 false 可临时关音频而不删配置） */
+    /** Explicit switch; defaults to true. Set to false to disable audio without removing its configuration. */
     enabled?: boolean;
     url: string;
     sampleRate?: number;
     channels?: number;
-    /** A/V 同步：视频向音频缓冲深度对齐的微调（默认开启，150ms 阈值） */
+    /** A/V sync adjusts video to audio buffer depth; enabled by default with a 150 ms threshold. */
     sync?: { maxDriftMs?: number } | false;
   };
 }
 
 export interface FallbackPolicy {
-  /** 技术级降级链（按优先级）。默认按能力探测自动生成。 */
+  /** Technology fallback chain in priority order; generated from detected capabilities by default. */
   techChain?: TechKind[];
-  /** 硬解不可用时是否允许请求宿主切换码流（默认 true） */
+  /** Whether to request a stream switch when hardware decoding is unavailable; defaults to true. */
   allowStreamFallback: boolean;
-  /** 是否允许自动使用 WASM 软解兜底（默认 true；显式 techChain 单独控制） */
+  /** Whether to fall back to WASM software decoding; defaults to true. An explicit techChain is handled separately. */
   allowQualityFallback: boolean;
-  /** 同技术看门狗重启上限，超过后按技术级降级处理 */
+  /** Maximum watchdog restarts on one technology before moving to the next fallback. */
   maxInternalRestarts: number;
 }
 
 export interface CKPlayerOptions {
   latency?: LatencyPresetName;
   fallback?: Partial<FallbackPolicy>;
-  /** WASM 内核配置（软解兜底；默认使用随包分发的内核资产） */
-  /** WASM 内核配置（软解兜底；默认使用随包分发的内核资产）。
-   * threads：解码线程数（0=单线程；>1 需页面跨域隔离，见 WasmKernelOptions）。 */
+  /** WASM kernel configuration. Values above one thread require cross-origin isolation. */
   wasm?: { kernelBaseUrl?: string; threads?: number };
-  /** 日志级别，默认 'warn' */
+  /** Log level; defaults to 'warn'. */
   logLevel?: 'debug' | 'info' | 'warn' | 'silent';
 }
 
-/** 码流级降级请求：宿主收到事件后切换后端编码并回传结果。 */
+/** Stream fallback request: the host switches the backend codec and reports the result. */
 export interface StreamChangeRequest {
   codec: VideoCodec;
   reason: 'codec-mismatch' | 'decode-fallback';
@@ -218,6 +222,6 @@ export interface StreamChangeRequest {
 
 export interface StreamChangeResponse {
   accepted: boolean;
-  /** 可选：切换后的流地址（宿主主动换 URL 时提供，库会重连该地址） */
+  /** Optional replacement stream URL; the player reconnects to it when supplied. */
   url?: string;
 }

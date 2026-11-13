@@ -16,6 +16,7 @@ export function createDefaultConfig(query: URLSearchParams): TestbedConfig {
     codec: 'h264',
     adapter: 'auto',
     headerBytes: '0',
+    ptsOffset: '',
     width: '640',
     height: '360',
     fps: '25',

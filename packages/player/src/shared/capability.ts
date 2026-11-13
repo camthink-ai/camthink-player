@@ -1,6 +1,6 @@
 /**
- * 静态能力探测（会话内缓存）。只回答「浏览器行不行」；
- * 流级能力（真实 SPS 是否可解）由 pipeline 在收到参数集后再探测。
+ * Session-cached browser capability detection. Stream-specific SPS support is
+ * checked by the pipeline after receiving parameter sets.
  */
 
 export interface PlatformInfo {
@@ -145,7 +145,7 @@ export function detectCapabilities(): Promise<CapabilityProfile> {
   return cached;
 }
 
-/** 测试用：清除缓存。 */
+/** Clear the capability cache for testing. */
 export function resetCapabilityCache(): void {
   cached = null;
 }

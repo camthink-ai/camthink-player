@@ -40,6 +40,51 @@ describe('MediaClock', () => {
     expect(last!.cto).toBe(last!.ptsRelative - last!.dts);
   });
 
+  it('repeated reordered PTS does not lock frame rate to an incidental positive delta', () => {
+    let t = 0;
+    const clock = new MediaClock({ now: () => t });
+    const slots = [10, 4, 1, 0, 3, 7, 6, 9, 22, 16, 13, 12, 15, 19, 18, 21, 34, 28, 25, 24, 27, 31, 30, 33, 36, 37, 49, 43, 40, 39, 42, 46, 45, 48];
+    for (const slot of slots) {
+      t += 50;
+      const timing = clock.next(slot * 3000);
+      if (t >= 100) expect(timing.fps).toBe(20);
+    }
+    clock.reset();
+    clock.next(0); clock.next(3600);
+    expect(clock.next(7200).fps).toBe(25);
+  });
+
+  it('recognizes fine-grained PTS even when decode-order timestamps alternate', () => {
+    let now = 0;
+    const clock = new MediaClock({ now: () => now });
+    const slots = [0, 3, 1, 4, 2, 5];
+    const results = slots.map(slot => { now += 33; return clock.next(slot * 3000); });
+    expect(results.slice(2).map(result => result.ptsRelative)).toEqual([3000, 12000, 6000, 15000]);
+  });
+
+  it('handles a 32-bit timestamp wrap as a forward interval', () => {
+    const clock = new MediaClock();
+    clock.next(0xfffff000);
+    clock.next((0xfffff000 + 3600) >>> 0);
+    const next = clock.next((0xfffff000 + 7200) >>> 0);
+    expect(next.fps).toBe(25);
+    expect(next.ptsRelative).toBe(7200);
+  });
+
+  it('estimates frame rate over the arrival window when messages arrive in bursts', () => {
+    let now = 0;
+    const clock = new MediaClock({ now: () => now });
+    let result = clock.next();
+    for (let group = 0; group < 20; group++) {
+      for (const delta of [0, 2, 4]) {
+        now = group * 100 + delta + 100;
+        result = clock.next();
+      }
+    }
+    expect(result.fps).toBeGreaterThanOrEqual(28);
+    expect(result.fps).toBeLessThanOrEqual(32);
+  });
+
   it('无 PTS → 本地 30fps 合成', () => {
     const clock = new MediaClock();
     const a = clock.next();

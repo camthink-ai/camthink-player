@@ -12,6 +12,8 @@ pnpm build
 pnpm dev:playground
 ```
 
+Once started, open the local [Playground](http://127.0.0.1:5173/) to test playback. The home-page button also points to this local address and works only when the Playground is running on the visitor’s computer. If deploying the documentation for others, change the link to the deployed Playground URL.
+
 To use it from another app in the same pnpm workspace, add `"player": "workspace:*"` to the app's `package.json`, then run `pnpm install` at the root. React and Vue integrations also need the respective framework installed in the app. Do not assume the package is published on npm. The workspace requires Node.js 22.18+ and pnpm 10.12.1.
 
 ## Play a stream

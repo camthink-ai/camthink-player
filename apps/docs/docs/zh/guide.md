@@ -12,6 +12,8 @@ pnpm build
 pnpm dev:playground
 ```
 
+启动后访问 [Playground 工作台](http://127.0.0.1:5173/)，可以在本地调试播放。首页的“体验播放器”同样指向本机地址，仅在本机工作台启动后可用；若部署文档供其他用户访问，需要将该链接改为实际部署的工作台地址。
+
 在同一 pnpm 工作区的应用中，可在应用的 `package.json` 加入 `"player": "workspace:*"`，然后在根目录运行 `pnpm install`。React/Vue 集成还需应用提供对应框架。包尚未公开发布，不要直接假定可从 npm 安装。仓库要求 Node.js 22.18+ 和 pnpm 10.12.1。
 
 ## 播放视频

@@ -1,6 +1,5 @@
 /**
- * 对讲：麦克风 → Web Audio 采样 → S16LE → WS 上行。
- * 协议与 192.168.71.128 逆向结果同族（裸 PCM WS 上行通道）。
+ * Talkback: capture microphone audio with Web Audio and send raw S16LE over WebSocket.
  */
 
 import { createLogger } from '../shared/log';
@@ -10,7 +9,7 @@ const log = createLogger('talk');
 export interface TalkOptions {
   url: string;
   sampleRate?: number;
-  /** 上行分片（ms） */
+  /** Outgoing chunk duration in milliseconds. */
   chunkMs?: number;
 }
 

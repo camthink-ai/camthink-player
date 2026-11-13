@@ -19,6 +19,17 @@ describe('automatic adapter', () => {
     expect(frames.some(f => f.nalus.some(n => n.type === 7))).toBe(true);
     expect(a.isDetecting?.()).toBe(false);
   });
+  it('preserves message timestamps while detecting AVCC', () => {
+    const a = createAutoAdapter();
+    const delta = new Uint8Array([0, 0, 0, 2, 0x41, 0x44]);
+    expect(a.push(delta, { pts90k: 6000 })).toEqual([]);
+    const frames = a.push(avcc, { pts90k: 3000 });
+    expect(frames[frames.length - 1]?.pts90k).toBe(3000);
+    expect(a.push(delta, { pts90k: 9000 })[0]?.pts90k).toBe(9000);
+  });
+  it('rejects per-message timestamps if auto detection finds an Annex B stream', () => {
+    expect(() => createAutoAdapter().push(annex, { pts90k: 0 })).toThrow(/AVCC/);
+  });
   it('replays Annex B input split across message boundaries', () => {
     const a = createAutoAdapter();
     expect(a.push(annex.slice(0, 2))).toEqual([]);

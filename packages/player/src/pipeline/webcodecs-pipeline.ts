@@ -13,6 +13,7 @@ import { bytesEqual, frameToAvcc, isHevcVcl, isHevcRap } from '../media/nalu';
 import { hevcCodecString, parseHevcSpsPtl } from '../media/fmp4/hevc-muxer';
 import { concatBytes } from '../adapters/base';
 import { createLogger } from '../shared/log';
+import { DrawTiming } from './draw-timing';
 
 const log = createLogger('webcodecs-pipeline');
 
@@ -36,6 +37,7 @@ export class WebCodecsPipeline implements Pipeline {
     const hidden = document.hidden;
     if (hidden === this.background) return;
     this.background = hidden;
+    this.drawTiming.pause();
     if (hidden && this.configuringHevc) {
       this.generation++;
       this.configuringHevc = false;
@@ -71,6 +73,7 @@ export class WebCodecsPipeline implements Pipeline {
   private frameCount = 0;
   private readyReported = false;
   private presenting = true;
+  private readonly drawTiming = new DrawTiming();
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
 
   // 展示调度器状态
@@ -393,6 +396,7 @@ export class WebCodecsPipeline implements Pipeline {
     const drawW = frame.displayWidth * scale;
     const drawH = frame.displayHeight * scale;
     c.drawImage(frame, (cssW - drawW) / 2, (cssH - drawH) / 2, drawW, drawH);
+    this.drawTiming.record(performance.now());
     frame.close();
 
     this.statsData.framesOut += 1;
@@ -404,6 +408,7 @@ export class WebCodecsPipeline implements Pipeline {
 
   suspend(): void {
     this.presenting = false;
+    this.drawTiming.pause();
     this.drainPresentQueue();
   }
 
@@ -415,7 +420,7 @@ export class WebCodecsPipeline implements Pipeline {
   }
 
   stats(): PipelineStats {
-    return { ...this.statsData };
+    return { ...this.statsData, drawTiming: this.drawTiming.snapshot(performance.now()) };
   }
 
   latencyInfo(): { latencyMs: number | null; bufferedMs: number | null } {

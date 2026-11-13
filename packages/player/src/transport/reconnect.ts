@@ -1,8 +1,7 @@
 /**
- * 重连策略（纯逻辑，可单测）。语义移植自底座项目 ws worker：
- * - 1000–1005 正常/策略性关闭：不重连
- * - 顶替（1008 或 'Connection replaced'）：不重连，上报 superseded
- * - 指数退避 1s→10s + 抖动；滑动窗口（默认 5 分钟）内重试上限（默认 10 次）
+ * Reconnect policy: normal closes (1000–1005) do not reconnect by default;
+ * superseded connections are reported without retrying. Other failures use
+ * exponential backoff with jitter and a bounded retry window.
  */
 
 import type { ReconnectPolicy } from '../shared/types';

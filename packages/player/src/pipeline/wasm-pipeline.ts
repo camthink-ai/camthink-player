@@ -18,6 +18,7 @@ import { WebGLYuvRenderer } from '../render/webgl-yuv';
 import { parseH264SpsCodedSize } from '../media/sps-h264';
 import { parseHevcSpsResolution } from '../media/fmp4/hevc-muxer';
 import { createLogger } from '../shared/log';
+import { DrawTiming } from './draw-timing';
 
 const log = createLogger('wasm-pipeline');
 
@@ -49,6 +50,7 @@ export class WasmPipeline implements Pipeline {
   private initMs: number | null = null;
   private renderTotalMs = 0;
   private renderSamples = 0;
+  private readonly drawTiming = new DrawTiming();
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
   private dropReasons = { beforeConfiguration: 0, waitingForKeyframe: 0, queueOverflow: 0, suspended: 0 };
   /** 等待下发 worker 的帧（信用制：仅在途 < MAX_INFLIGHT_DECODES 时发送） */
@@ -165,7 +167,7 @@ export class WasmPipeline implements Pipeline {
     switch (ev.ev) {
       case 'configured':
         this.initMs = performance.now() - this.configureStarted;
-        log.info(`kernel configured (${ev.codec}${ev.threads ? `, slice x${ev.threads}` : ', 单线程'}) init=${this.initMs}ms`);
+        log.info(`kernel configured (${ev.codec}${ev.threads ? `, slice x${ev.threads}` : ', single-threaded'}) init=${this.initMs}ms`);
         return;
       case 'decode-done':
         // 信用释放：立即补发等待队列的队首
@@ -207,6 +209,7 @@ export class WasmPipeline implements Pipeline {
     if (this.renderer) {
       const started = performance.now();
       this.renderer.draw(new Uint8Array(yuv), width, height);
+      this.drawTiming.record(performance.now());
       this.renderTotalMs += performance.now() - started;
       this.renderSamples++;
       this.statsData.framesOut += 1;
@@ -221,6 +224,7 @@ export class WasmPipeline implements Pipeline {
 
   suspend(): void {
     this.suspended = true;
+    this.drawTiming.pause();
   }
 
   resume(): void {
@@ -229,7 +233,7 @@ export class WasmPipeline implements Pipeline {
 
   stats(): PipelineStats {
     const timings = this.kernel?.timings;
-    return { ...this.statsData, wasmDrops: { ...this.dropReasons }, wasmPerf: {
+    return { ...this.statsData, drawTiming: this.drawTiming.snapshot(performance.now()), decodeErrors: this.decodeErrors, wasmDrops: { ...this.dropReasons }, wasmPerf: {
       decodeMs: timings?.decodeMs ?? null, roundTripMs: timings?.roundTripMs ?? null,
       renderMs: this.renderSamples ? this.renderTotalMs / this.renderSamples : null,
       queue: (this.kernel?.inFlight ?? 0) + this.waiting.length,

@@ -1,9 +1,9 @@
 /**
- * 适配器基础设施：NaluFramer（NALU 流 → 规范化 EncodedFrame）与格式工具。
+ * Adapter utilities: NaluFramer converts NAL units into normalized EncodedFrame objects.
  *
- * AU（访问单元）边界启发式：新 VCL NALU 到来且当前 AU 已含 VCL → 关闭当前 AU。
- * 参数集（SPS/PPS/VPS）会并入紧随其后的 AU；codec 未知前丢弃无法分类的 NALU
- * （首个 IDR 前的 P 帧本就不可解码）。
+ * Access-unit heuristic: a new VCL NAL closes an access unit that already contains VCL.
+ * Parameter sets are included in the following access unit. Unclassifiable NAL units
+ * are dropped until the codec is known.
  */
 
 import type { EncodedFrame, VideoCodec } from '../shared/types';
@@ -23,18 +23,18 @@ export interface FramerTimestamp {
 
 export interface FramerOptions {
   /**
-   * 'stream'：chunk 可在任意位置切断 NALU（跨 chunk 拼接，默认）
-   * 'message'：每次 push 的 chunk 为自包含完整 AU 集合（设备按帧发消息）
+   * 'stream': NAL units may span chunks (default).
+   * 'message': each chunk contains complete access units.
    */
   framing?: 'stream' | 'message';
-  /** 缓冲增长上限（无起始码的垃圾数据保护），超出即重置 */
+  /** Maximum buffer size; exceeding it resets the buffer. */
   maxBufferBytes?: number;
 }
 
 interface NaluRecord {
-  /** 不含起始码的负载副本 */
+  /** Payload without a start code. */
   payload: Uint8Array;
-  /** codec 语境下的 nal 类型 */
+  /** NAL type in the current codec. */
   type: number;
   vcl: boolean;
 }
@@ -50,7 +50,7 @@ export function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
-/** 探测缓冲是否以 AnnexB 组织（前 maxScan 字节内出现起始码）。 */
+/** Detect an Annex B start code within the first maxScan bytes. */
 export function looksLikeAnnexB(data: Uint8Array, maxScan = 4096): boolean {
   const n = Math.min(data.length, maxScan);
   for (let i = 0; i + 3 < n; i++) {
@@ -60,7 +60,7 @@ export function looksLikeAnnexB(data: Uint8Array, maxScan = 4096): boolean {
 }
 
 /**
- * 多 NAL AVCC（4 字节大端长度前缀序列）→ AnnexB。结构不合法返回 null。
+ * Convert a sequence of four-byte big-endian length-prefixed AVCC NAL units to Annex B; return null for invalid input.
  */
 export function avccToAnnexB(data: Uint8Array): Uint8Array | null {
   const parts: Uint8Array[] = [];
@@ -84,7 +84,7 @@ export function avccToAnnexB(data: Uint8Array): Uint8Array | null {
   return out;
 }
 
-/** 单 NAL AVCC（长度恰好等于剩余负载）→ AnnexB。 */
+/** Convert one AVCC NAL unit to Annex B. */
 export function singleAvccToAnnexB(data: Uint8Array): Uint8Array | null {
   if (data.length < 5) return null;
   const len = ((data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3]) >>> 0;
@@ -99,7 +99,7 @@ export class NaluFramer {
   private readonly maxBufferBytes: number;
   private seq = 0;
 
-  /** SPS 变更检测用：最近一次 SPS 负载。 */
+  /** Most recent SPS payload for change detection. */
   lastSps: Uint8Array | null = null;
 
   constructor(opts: FramerOptions = {}) {
@@ -121,8 +121,8 @@ export class NaluFramer {
   }
 
   /**
-   * 喂入一段字节流。message 模式下调用方应在每次 push 后调用 endMessage()。
-   * 返回本次完整产出的帧。
+   * Feed a byte chunk. In message mode call endMessage() after each push.
+   * Returns complete frames produced by this call.
    */
   push(chunk: Uint8Array, ts?: FramerTimestamp): EncodedFrame[] {
     this.buf = concatBytes(this.buf, chunk);
@@ -151,7 +151,7 @@ export class NaluFramer {
     return frames;
   }
 
-  /** message 模式：当前消息结束，尾部疑似截断的 NALU 按完整处理并冲刷 AU。 */
+  /** End a message, treating its trailing NAL as complete and flushing the access unit. */
   endMessage(ts?: FramerTimestamp): EncodedFrame[] {
     const frames: EncodedFrame[] = [];
     const scanned = scanAnnexBNalus(this.buf);
@@ -164,7 +164,7 @@ export class NaluFramer {
     return frames;
   }
 
-  /** 流结束：冲刷一切。 */
+  /** Flush pending data at end of stream. */
   flush(ts?: FramerTimestamp): EncodedFrame[] {
     return this.endMessage(ts);
   }
@@ -177,7 +177,7 @@ export class NaluFramer {
     if (n.payloadLen <= 0) return false;
     if (this.codecInternal === null) {
       const hint = nalCodecHint(n.rawHeader);
-      if (!hint) return false; // codec 未知且无法判定 → 丢弃（等参数集）
+      if (!hint) return false; // Discard unclassifiable NAL units until parameter sets identify the codec.
       this.codecInternal = hint;
     }
     const codec = this.codecInternal;
@@ -218,7 +218,7 @@ export class NaluFramer {
       }
       off += 4 + r.payload.length;
     }
-    // SPS 记录（供 pipeline 做 SPS 变更检测）
+    // Track SPS changes for the pipeline.
     const spsType = this.codec === 'h264' ? 7 : 33;
     for (let i = 0; i < records.length; i++) {
       if (records[i].type === spsType) {
@@ -238,12 +238,12 @@ export class NaluFramer {
   }
 }
 
-/** 任意负载 → AnnexB 归一化（AnnexB / 单 NAL AVCC / 多 NAL AVCC 三态尝试）。 */
+/** Normalize Annex B or length-prefixed AVCC payloads to Annex B. */
 export function normalizeToAnnexB(payload: Uint8Array): Uint8Array {
   // A length prefix can itself contain 00 00 01. Validate the complete
   // length-prefixed sequence before looking for Annex B start codes.
   const multi = avccToAnnexB(payload);
   if (multi) return multi;
   if (looksLikeAnnexB(payload)) return payload;
-  return payload; // 无法识别时原样交给 framer（其垃圾缓冲保护会兜底）
+  return payload; // Pass unknown input to the framer, which limits buffer growth.
 }

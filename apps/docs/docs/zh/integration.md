@@ -61,7 +61,7 @@ console.log(player.getTimeline()); // 时间字段为毫秒，ranges 为秒
 ## 排查
 
 - **一直缓冲**：确认 WebSocket 已连接、选对适配器，服务端在连接后发送参数集和关键帧。
-- **协议解析失败**：核对二进制消息格式；`ne301` 需手动指定，`auto` 并非所有协议的通用识别器。
+- **协议解析失败**：核对二进制消息格式；根据码流显式选择 `annexb` 或 `avcc`，私有协议需使用自定义适配器。`auto` 不能识别所有协议。
 - **无画面或解码失败**：监听 `error`/`fallback`，确认浏览器、设备与实际码流支持对应技术；检查 Worker 和 WASM 资源请求。
 - **切流无效**：处理 `request-stream` 并及时调用 `respondStreamChange`，检查服务端是否确实切换编码。
 - **重连未发生**：检查关闭码及 `transport.reconnect`；正常关闭和连接被顶替默认不会重连。

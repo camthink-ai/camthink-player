@@ -1,12 +1,12 @@
-# 更新日志
+# Changelog
 
-本文件记录播放器库各版本的主要变化。版本号以 `package.json` 为准。
+This file records notable changes to the player library. The version in `package.json` is authoritative.
 
-## 未发布
+## Unreleased
 
-- 未指定码流适配器时默认使用 `auto` 自动识别。
-- 导出 `VERSION`，用于在运行时读取播放器库版本。
+- Use automatic stream format detection when no adapter is specified.
+- Export `VERSION` for runtime access to the library version.
 
 ## 0.1.0
 
-- 建立当前开发版本基线。
+- Establish the initial development baseline.

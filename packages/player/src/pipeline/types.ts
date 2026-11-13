@@ -8,6 +8,8 @@ export interface PipelineStats {
   framesIn: number;
   framesOut: number;
   dropped: number;
+  drawTiming?: { currentGapMs: number | null; p95GapMs: number | null; stalls: number };
+  decodeErrors?: number;
   wasmDrops?: { beforeConfiguration: number; waitingForKeyframe: number; queueOverflow: number; suspended: number };
   wasmPerf?: { decodeMs: number | null; roundTripMs: number | null; renderMs: number | null; queue: number; peakQueue: number; samples: number; initMs: number | null };
 }

@@ -1,21 +1,19 @@
 /**
- * 按 PTS 节奏呈现器：重排缓冲成组释放的帧按真实 PTS 间隔摊平上屏。
+ * Present frames released in batches according to their PTS intervals.
  *
- * 配合 PtsReorderBuffer 使用：乱序流的释放天然成组突发（整组在新组最大帧
- * 到达时一次性释放），直接逐帧 draw 会"连画 7 帧 + 停 400ms"。本类维护
- * dueMs = 锚点 + (pts - basePts)/90 的有序队列，定时器到槽呈现；多帧同时
- * 过期时收敛到最新（贴 live edge），超限丢最早到期帧。
+ * PtsReorderBuffer can release frames in bursts. A timer presents them at their
+ * scheduled times; if several frames are overdue, only the newest is presented.
  */
 
 import type { ReleasedEntry } from './reorder';
 
 export interface PacedPresenterOptions<T> {
-  /** 首帧起播缓冲（ms） */
+  /** Initial presentation buffer in milliseconds. */
   jitterMs: number;
-  /** 队列上限：超出丢弃最早到期帧 */
+  /** Maximum queue size; excess frames with the earliest due time are discarded. */
   maxPending: number;
   present: (item: T) => void;
-  /** 丢弃回调（过期折叠/清空）：负责回收资源 */
+  /** Recycle discarded items when overdue frames are collapsed or the queue is cleared. */
   discard: (item: T) => void;
   now?: () => number;
 }
@@ -27,7 +25,7 @@ interface Queued<T> {
 }
 
 export class PacedPresenter<T> {
-  private queue: Queued<T>[] = []; // 按 dueMs 升序
+  private queue: Queued<T>[] = []; // Sorted by due time.
   private epochMs: number | null = null;
   private basePts: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -56,7 +54,7 @@ export class PacedPresenter<T> {
       this.epochMs = now + this.opts.jitterMs;
     }
     let dueMs = this.epochMs + ((e.pts - this.basePts) | 0) / 90;
-    // 长时间断流后重建缓冲：避免新帧按旧锚点全部立即倾泻
+    // Re-anchor after a long interruption to avoid immediately releasing new frames.
     if (this.queue.length === 0 && dueMs < now - 50) {
       this.basePts = e.pts;
       this.epochMs = now + this.opts.jitterMs;
@@ -82,14 +80,14 @@ export class PacedPresenter<T> {
     const now = this.now();
     while (this.queue.length > 0 && this.queue[0].dueMs <= now) {
       const item = this.queue.shift()!;
-      // 多帧同时过期：收敛到最新，旧帧直接回收
+      // When several frames are overdue, discard all but the newest.
       if (this.queue.length > 0 && this.queue[0].dueMs <= now) this.opts.discard(item.item);
       else this.opts.present(item.item);
     }
     this.schedule();
   }
 
-  /** 丢弃全部并停表（挂起/销毁/重连）。 */
+  /** Discard queued items and stop the timer. */
   clear(): void {
     if (this.timer !== null) {
       clearTimeout(this.timer);

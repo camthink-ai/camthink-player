@@ -21,12 +21,12 @@ export type KernelEvent =
   | { ev: 'log'; line: string };
 
 export interface WasmKernelOptions {
-  /** 内核资产基址（decoder.js/decoder.wasm 所在目录，以 / 结尾）；默认随包 dist/wasm-kernel/ */
+  /** Base URL of kernel assets (ending in /); defaults to the bundled dist/wasm-kernel/ directory. */
   baseUrl?: string;
   /**
-   * 解码线程数：0=单线程内核；>1 且页面跨域隔离（SharedArrayBuffer 可用）时
-   * 加载多线程内核（FFmpeg slice threading，单帧内并行、不加帧延迟）。
-   * 默认自动：隔离环境取 min(4, 逻辑核数-1) 且 ≥2，非隔离环境 0。
+   * Decoder threads: 0 selects the single-threaded kernel; values above 1 use the multithreaded
+   * kernel when cross-origin isolation and SharedArrayBuffer are available.
+   * By default, isolated environments select 2–4 threads based on logical cores; others use 0.
    */
   threads?: number;
 }

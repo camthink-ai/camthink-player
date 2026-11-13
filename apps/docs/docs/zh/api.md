@@ -38,7 +38,11 @@ console.log(VERSION);
 | `error` | `{ code, fatal, tech?, detail?, recovery? }`；`fatal: false` 表示错误已交由恢复流程处理。 |
 | `request-stream` | 请求宿主切换码流，包含目标 `codec`、`reason` 和 `current`。 |
 
-`CKStats` 包括 `state`、`tech`、`codec`、`fps`、`renderedFps`、`pps`、`bitrateKBps`、`bytes`、`latencyMs`、`bufferedMs`、`droppedFrames`、`fallbacks` 和 `reconnects`；WASM 可能额外提供 `wasmDrops`。`latencyMs` 是 MSE 缓冲末尾与播放位置的差，不是端到端延迟；非 MSE 为 `null`。`renderedFps` 在 MSE 管道为 `null`。
+`CKStats` 包括 `state`、`tech`、`codec`、`fps`、`renderedFps`、`pps`、`bitrateKBps`、`bytes`、`latencyMs`、`bufferedMs`、`droppedFrames`、`fallbacks` 和 `reconnects`；管道存在时提供 `pipelineFramesIn`，WASM 可能额外提供 `wasmDrops`。`pipelineFramesIn` 和 `droppedFrames` 是当前管道的累计计数，管道重建时重置，不包含传输途中丢失的帧。`latencyMs` 是 MSE 缓冲末尾与播放位置的差，不是端到端延迟；非 MSE 为 `null`。`renderedFps` 在 MSE 管道为 `null`。
+
+Canvas 管道还提供 `drawTiming`：距上次绘制调用的时间、最近 5 秒绘制间隔的 P95，以及超过 200ms 的已完成间隔数；暂停时不累计间隔。它不表示 GPU 完成或屏幕呈现时间，低帧率流可能自然超过阈值。WASM 管道提供 `decodeErrors`，表示解码错误次数，不等同于丢帧数。这些统计在管道重建时重置。
+
+WASM 管道还可能提供 `wasmPerf`：`decodeMs`、`roundTripMs` 和 `renderMs` 为累计平均耗时（毫秒），`queue` 和 `peakQueue` 是当前及峰值待处理数量，`samples` 是计入解码耗时的样本数，`initMs` 是初始化耗时；暂无数据时对应耗时为 `null`。这些数据随管道重建重置。
 
 ## 处理码流降级
 
