@@ -1,17 +1,17 @@
-# 贡献指南
+# Contributing
 
-## 提交信息
+## Commit messages
 
-使用 Conventional Commits，例如 `feat: add playback controls` 或 `fix(player): handle reconnect`。
+Use Conventional Commits, for example `feat: add playback controls` or `fix(player): handle reconnect`.
 
-允许的类型：`feat`、`fix`、`docs`、`style`、`refactor`、`perf`、`test`、`chore`、`ci`、`build`、`revert`。类型使用小写；主题不能为空、不以句号结尾，首行不超过 72 个字符。英文主题以小写开头，可以包含缩写。正文不限制每行长度。
+Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`, `build`, and `revert`. Use a lowercase type and a nonempty subject without a trailing period. Keep the header within 72 characters. English subjects should start with a lowercase letter and may include acronyms. Body lines have no length limit.
 
-## 本地检查
+## Local checks
 
-在仓库根目录运行 `pnpm install` 安装依赖并启用 Husky。提交时，`commit-msg` 检查提交信息；`pre-commit` 对暂存的 JS/TS 文件运行 ESLint，播放器或工作台源码暂存时还会检查类型。只有文档的提交不运行代码类型检查。
+Run `pnpm install` at the repository root to install dependencies and enable Husky. When committing, `commit-msg` validates the commit message and `pre-commit` runs ESLint on staged JS and TS files. Staged player or Playground source files also trigger type checks. Documentation-only commits do not run code type checks.
 
-- `pnpm lint`：检查全部适用代码。
-- `pnpm lint:fix`：自动修复 ESLint 能处理的问题。
-- `pnpm lint:check`：检查全部适用代码，并将警告视为失败。
+- `pnpm lint`: check all applicable code.
+- `pnpm lint:fix`: automatically fix problems supported by ESLint.
+- `pnpm lint:check`: check all applicable code and treat warnings as errors.
 
-规则参考 neoruntime 的 Airbnb 与 TypeScript 配置。生成文件、依赖、WASM 内核生成资源和历史报告不参与检查。现有代码尚有历史问题；修改这些文件时，暂存检查会要求相关文件符合规则。
+The rules follow neoruntime's Airbnb and TypeScript configuration. Generated files, dependencies, generated WASM kernel assets, and historical reports are excluded. Existing code has outstanding lint issues; when you modify affected files, staged checks require those files to comply with the rules.
