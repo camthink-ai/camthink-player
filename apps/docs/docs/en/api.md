@@ -1,14 +1,5 @@
 # API and events
 
-## Player version
-
-Import `VERSION` from `@camthink/player` to read the player library version at runtime. It matches the package's `package.json` version and is independent of the WASM kernel asset version.
-
-```ts
-import { VERSION } from '@camthink/player';
-console.log(VERSION);
-```
-
 `createPlayer(options)` returns a `CTPlayer`; `new CTPlayer(options)` is also available.
 
 | Method | Description |

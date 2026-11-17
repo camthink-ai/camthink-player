@@ -1,14 +1,5 @@
 # API 与事件
 
-## 播放器版本
-
-从 `@camthink/player` 导入 `VERSION` 可读取播放器库的版本字符串；其值与包的 `package.json` 一致，与 WASM 内核资源版本独立。
-
-```ts
-import { VERSION } from '@camthink/player';
-console.log(VERSION);
-```
-
 ## 实例方法
 
 `createPlayer(options)` 返回 `CTPlayer`；也可以使用 `new CTPlayer(options)`。
