@@ -9,6 +9,30 @@
     "dev:playground": "pnpm --filter ct-player-playground dev",
     "dev:docs": "pnpm --filter ct-player-docs dev",
     "build:playground": "pnpm --filter ct-player-playground build",
-    "build:docs": "pnpm --filter ct-player-docs build"
+    "build:docs": "pnpm --filter ct-player-docs build",
+    "prepare": "husky",
+    "lint": "eslint . --ext .ts,.tsx,.js,.jsx,.mjs,.cjs",
+    "lint:fix": "eslint . --ext .ts,.tsx,.js,.jsx,.mjs,.cjs --fix",
+    "lint:check": "eslint . --ext .ts,.tsx,.js,.jsx,.mjs,.cjs --max-warnings 0",
+    "commitlint": "commitlint"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "20.5.0",
+    "@commitlint/config-conventional": "20.5.0",
+    "@typescript-eslint/eslint-plugin": "8.56.1",
+    "@typescript-eslint/parser": "8.56.1",
+    "eslint": "8.57.1",
+    "eslint-config-airbnb": "19.0.4",
+    "eslint-plugin-import": "2.32.0",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react": "7.37.5",
+    "eslint-plugin-react-hooks": "4.6.2",
+    "husky": "9.1.7",
+    "lint-staged": "16.3.2"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs,cjs}": [
+      "pnpm exec eslint --quiet"
+    ]
   }
 }

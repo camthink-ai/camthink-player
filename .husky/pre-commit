@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+set -e
+
+# Check types only when source files are staged; documentation-only commits stay fast.
+if git diff --cached --name-only --diff-filter=ACMR | grep -qE '^(packages/player|apps/playground/(frontend|backend))/(src|tests)/.*\.(ts|tsx)$'; then
+  pnpm typecheck
+  pnpm --filter ct-player-playground typecheck
+fi
+pnpm exec lint-staged

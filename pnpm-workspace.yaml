@@ -4,3 +4,11 @@ packages:
   - apps/playground/frontend
   - apps/playground/backend
   - apps/docs
+
+# Keep the commitlint internals aligned with the reference configuration.
+overrides:
+  '@commitlint/ensure': 20.5.0
+  '@commitlint/lint': 20.5.0
+  '@commitlint/load': 20.5.0
+  '@commitlint/resolve-extends': 20.5.0
+  '@commitlint/rules': 20.5.0

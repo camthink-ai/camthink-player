@@ -1,0 +1,17 @@
+node_modules/
+**/node_modules/
+**/dist/
+**/doc_build/
+**/web-dist/
+**/.rspress/
+**/.runtime/
+**/coverage/
+**/logs/
+tmp/
+wasm-kernel-build/
+apps/docs/reference/
+apps/playground/backend/legacy/
+apps/playground/backend/reports/
+apps/playground/frontend/public/
+packages/player/src/wasm-kernel/
+*.d.ts
