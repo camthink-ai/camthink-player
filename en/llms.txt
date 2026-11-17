@@ -1,0 +1,12 @@
+# Camthink Player SDK
+
+> Camthink Player SDK documentation
+
+## Others
+
+- [API and events](/camthink-player/en/api.md): createPlayer(options) returns a CTPlayer; new CTPlayer(options) is also available.
+- [Configuration and protocols](/camthink-player/en/configuration.md)
+- [Getting started](/camthink-player/en/guide.md)
+- [Frameworks and advanced usage](/camthink-player/en/integration.md)
+- [Introduction](/camthink-player/en/overview.md): Camthink Player SDK is a browser video playback SDK for H.264 and H.265 streams. Its headless player library receives binary data over WebSocket, while your application provides the playback interface and interactions.
+- [Server integration requirements](/camthink-player/en/server-contract.md): The player receives binary video messages over WebSocket. The message format must match the selected adapter; a normal webpage or video-file URL is not a WebSocket video source.

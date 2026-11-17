@@ -1,0 +1,12 @@
+# Camthink Player SDK
+
+> Camthink Player SDK documentation
+
+## Others
+
+- [API 与事件](/camthink-player/api.md)
+- [配置与流协议](/camthink-player/configuration.md)
+- [快速开始](/camthink-player/guide.md)
+- [框架与进阶功能](/camthink-player/integration.md)
+- [简介](/camthink-player/overview.md): Camthink Player SDK 是一个面向浏览器的视频播放器 SDK，用于接入 H.264 和 H.265 视频流。其核心播放器库通过 WebSocket 接收二进制数据，不内置界面，由应用自行实现播放界面和交互。
+- [服务端接入要求](/camthink-player/server-contract.md): 播放器通过 WebSocket 接收二进制视频消息。服务端的消息格式必须与所选适配器一致；普通视频文件地址或网页地址不能直接作为 WebSocket 视频源。

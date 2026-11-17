@@ -1,0 +1,389 @@
+---
+url: /camthink-player/en/api.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# API and events
+
+`createPlayer(options)` returns a `CTPlayer`; `new CTPlayer(options)` is also available.
+
+| Method                                    | Description                                                                                                       |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `attach(elementOrSelector)`               | Bind a container and return the instance; call before playback.                                                   |
+| `play(source)`                            | Start a source asynchronously, replacing the current session.                                                     |
+| `pause()` / `resume()`                    | Suspend or resume the current decoding pipeline.                                                                  |
+| `setLatency(preset)`                      | Set the latency preset for the next `play()`.                                                                     |
+| `snapshot()`                              | Return a `Promise<Blob>` of the current frame; attach first.                                                      |
+| `getStats()`                              | Return a statistics snapshot.                                                                                     |
+| `on(event, handler)`                      | Subscribe and return an unsubscribe function.                                                                     |
+| `respondStreamChange(response)`           | Reply to `request-stream` with `{ accepted, url? }`.                                                              |
+| `seek(seconds)` / `setSpeed(rate)`        | Playback mode only; speed range 0.25–4.                                                                           |
+| `getTimeline()`                           | Return `{ durationMs, positionMs, ranges }`; duration and position are milliseconds, range endpoints are seconds. |
+| `startTalk(url, options?)` / `stopTalk()` | Start or stop microphone PCM uplink; options include `sampleRate` and `chunkMs`.                                  |
+| `destroy()`                               | Stop the session and release rendering and listeners.                                                             |
+
+## Events and stats
+
+| Event            | Payload                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `state`          | `{ state, tech, detail? }`: `idle`, `connecting`, `buffering`, `playing`, `paused`, `degraded`, `ended`, or `error`. |
+| `stats`          | `CTStats`, emitted once per second.                                                                                  |
+| `fallback`       | `{ from, to, level, reason }`, describing a technology, stream, or quality fallback.                                 |
+| `error`          | `{ code, fatal, tech?, detail?, recovery? }`; `fatal: false` means recovery is being handled.                        |
+| `request-stream` | Host stream-switch request with target `codec`, `reason`, and `current`.                                             |
+
+`CTStats` includes `state`, `tech`, `codec`, `fps`, `renderedFps`, `pps`, `bitrateKBps`, `bytes`, `latencyMs`, `bufferedMs`, `droppedFrames`, `fallbacks`, and `reconnects`; `pipelineFramesIn` is available while a pipeline exists, and WASM may also include `wasmDrops`. `pipelineFramesIn` and `droppedFrames` are current-pipeline counts that reset when the pipeline is rebuilt; they exclude frames lost in transit. `latencyMs` measures MSE buffer end minus playback position, not end-to-end latency, and is `null` outside MSE. `renderedFps` is `null` for MSE.
+
+Canvas pipelines also provide `drawTiming`: time since the last draw call, the P95 completed draw interval over the last five seconds, and the number of completed intervals over 200 ms. Pauses are excluded. These describe drawing calls, not GPU completion or screen presentation; low-frame-rate streams may naturally exceed the threshold. WASM also reports `decodeErrors`, a count of decode errors, not dropped frames. These counters reset when the pipeline is rebuilt.
+
+WASM may also expose `wasmPerf`: `decodeMs`, `roundTripMs`, and `renderMs` are cumulative average durations in milliseconds; `queue` and `peakQueue` describe outstanding work, `samples` counts decode timing samples, and `initMs` is initialization time. Durations without data are `null`. These values reset when the pipeline is rebuilt.
+
+`wasmPerf.recentDecodeMs` and `recentDecodeP95Ms` describe the last 60 completed decode requests, while `threads` reports the actual configured thread count (`0` means single-threaded). `wasmDrops.presentation` counts pictures discarded by presentation scheduling. `wasmPresentation`, when available, reports the number of queued pictures, time until the next scheduled picture, and timestamp timeline resets. When the live presentation queue overflows, the timeline is re-anchored to the newest frame to avoid prolonged stalls. These counts are separate from decode-queue overflow and keyframe-wait drops.
+
+## Stream fallback
+
+```ts
+player.on('request-stream', async (request) => {
+  try {
+    // Implement this function in the host application.
+    const url = await switchStreamOnServer(request.codec);
+    player.respondStreamChange({ accepted: true, url });
+  } catch {
+    player.respondStreamChange({ accepted: false });
+  }
+});
+```
+
+Omit `url` if the server switches the existing stream in place. Without a listener, on rejection, or after about five seconds without a response, the player continues its fallback policy.
+
+
+
+---
+url: /camthink-player/en/configuration.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# Configuration and protocols
+
+## Player options
+
+```ts
+const player = createPlayer({
+  latency: 'balanced',
+  fallback: { allowStreamFallback: true, allowQualityFallback: true, maxInternalRestarts: 3 },
+  logLevel: 'warn',
+  // wasm: { kernelBaseUrl: '/wasm-kernel/' },
+});
+```
+
+| Option                          | Description                                                                                                                                                                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `latency`                       | `raw`, `ultra`, `balanced` (default), or `stable`. `raw` has no startup or jitter buffer, so network jitter is more visible; the other presets trade latency for stability.                                                                                |
+| `fallback.techChain`            | Optional ordered decoder list, e.g. `['webcodecs', 'mse', 'wasm']`; otherwise chosen from capabilities.                                                                                                                                                    |
+| `fallback.allowStreamFallback`  | Allow the host to be asked to change streams; default `true`.                                                                                                                                                                                              |
+| `fallback.allowQualityFallback` | Controls automatic WASM fallback; default `true`. An explicit technology chain controls this separately.                                                                                                                                                   |
+| `fallback.maxInternalRestarts`  | Same-technology restart limit, default 3.                                                                                                                                                                                                                  |
+| `logLevel`                      | `debug`, `info`, `warn` (default), or `silent`.                                                                                                                                                                                                            |
+| `wasm.kernelBaseUrl`            | Decoder asset directory, ending in `/`; the WASM Worker still needs to be available at its module-relative path.                                                                                                                                           |
+| `wasm.threads`                  | WASM decoder thread count. `0` selects single-threaded decoding; values above 1 require cross-origin isolation and multithreaded assets. When omitted, the player selects automatically in a supported isolated environment, otherwise it uses one thread. |
+
+For WASM video with valid output PTS, `ultra`, `balanced`, and `stable` buffer 50, 100, and 200 ms respectively. `raw` or missing PTS presents immediately. Timestamped audio synchronization takes precedence when enabled.
+
+## Source and reconnects
+
+```ts
+await player.play({
+  transport: {
+    type: 'ws', url: 'wss://example.com/video',
+    reconnect: { maxAttempts: 5, reconnectOnNormalClose: true },
+  },
+  adapter: { name: 'annexb', options: { framing: 'message' } },
+  codec: 'auto',
+  mode: 'live',
+});
+```
+
+`transport.type` currently supports `ws`; `codec` accepts `auto` (default), `h264`, or `h265`; `mode` is `live` (default) or `playback`.
+
+Use `reconnect` to override the defaults: 1-second initial delay, 10-second maximum, up to 300 ms jitter, and 10 attempts per 5-minute window. A successful connection resets the count. Codes 1000–1005 do not reconnect by default; code 1008 or reason `Connection replaced` marks a superseded connection.
+
+## Adapters
+
+`adapter` defaults to `auto`. Specify an adapter to skip detection for a known format, or when detection fails or is ambiguous.
+
+| Name     | Input                                                                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| `annexb` | H.264/H.265 Annex B, reassembled across messages by default; `framing: 'message'` parses per message. |
+| `avcc`   | NALU sequences with four-byte big-endian lengths, complete within each message.                       |
+| `auto`   | Detects Annex B and complete-message AVCC.                                                            |
+
+For a fixed-size header on each binary WebSocket message, set `headerBytes`:
+
+```ts
+adapter: { name: 'avcc', options: { headerBytes: 18 } }
+```
+
+`headerBytes` skips a fixed number of header bytes per message; it defaults to 0 and accepts integers from 0 to 65536. For AVCC with one access unit per message, `ptsOffset` specifies the offset of a 4-byte big-endian 90 kHz PTS. This also works when `auto` detects AVCC. Use a custom adapter for variable-length headers or other protocols.
+
+Set `maxBytes` and `maxMessages` on `auto` to limit detection buffering. Failed detection or exceeded limits produce `PROTOCOL_PARSE_ERROR`. A custom adapter implements `SourceAdapter` with `name`, `push(chunk)`, and `reset()`, and is supplied by an async factory such as `adapter: () => import('./my-adapter')`. Its default export is an adapter instance; custom adapters run on the main thread.
+
+## Timestamped audio/video synchronization
+
+For live WASM playback, use `parsePacket` to provide timestamps for mono S16LE PCM audio. Return the PCM bytes and the first sample's unsigned 32-bit 90 kHz PTS; video access-unit timestamps must use the same clock and epoch. This example assumes the first four audio bytes contain a big-endian PTS. Parse the actual device protocol in your application.
+
+```ts
+const player = createPlayer({ fallback: { techChain: ['wasm'] }, wasm: { threads: 0 } }).attach('#player');
+await player.play({
+  transport: { type: 'ws', url: 'wss://example.com/video' },
+  adapter: { name: 'avcc', options: { headerBytes: 18, ptsOffset: 6 } },
+  audio: {
+    url: 'wss://example.com/audio',
+    sampleRate: 48000,
+    parsePacket(message) {
+      if (message.byteLength < 4) return null;
+      const pts90k = new DataView(message.buffer, message.byteOffset, 4).getUint32(0, false);
+      return { pcm: message.subarray(4), pts90k };
+    },
+    sync: { maxDriftMs: 150 },
+  },
+});
+```
+
+The example assumes one complete AVCC access unit per video message and a PTS at header offset 6; use a custom adapter for a different protocol. Video follows the audio output clock; `sync: false` disables synchronization.
+
+`getStats().avSync` reports sync status, estimated drift, late dropped frames, and queue length. Video returns to normal playback if the audio clock is unavailable for over one second or apparent drift exceeds 10 seconds. These checks cannot reliably identify different timestamp epochs. Without `parsePacket`, raw PCM still plays without timestamp synchronization. MSE and WebCodecs do not yet use this audio clock.
+
+## Deployment assets
+
+The build produces `ws-worker.js` and `wasm-kernel/` in `packages/player/dist/`. Preserve the Workers' paths relative to the player module. `kernelBaseUrl` changes the decoder asset directory, not the `kernel-worker.js` URL.
+
+For example, in a Vite application, run `pnpm build` at the workspace root, copy the complete `packages/player/dist/wasm-kernel` directory to the app's `public/wasm-kernel`, and configure:
+
+```ts
+const player = createPlayer({ wasm: { kernelBaseUrl: '/wasm-kernel/' } });
+```
+
+Keep the complete `wasm-kernel/` directory. In the browser Network panel, confirm that `kernel-worker.js`, `ws-worker.js`, and decoder assets load successfully; serve `.wasm` as `application/wasm`. Adjust the example URL if the app uses a subpath.
+
+Multithreaded decoding requires a secure context, `SharedArrayBuffer`, and cross-origin isolation. Servers commonly set `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`; cross-origin resources must satisfy these policies. Check `window.crossOriginIsolated`. The player uses single-threaded decoding when the requirements are not met.
+
+
+
+---
+url: /camthink-player/en/guide.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# Getting started
+
+## Prerequisites and setup
+
+The browser needs WebSocket and a supported decoding path. Actual H.264/H.265 support depends on the browser, device, and stream. The WebSocket endpoint must provide a supported binary video stream; an ordinary webpage or video file URL is not a WebSocket source.
+
+The package in `packages/player` is currently named `@camthink/player` and marked `private: true`. From the repository root:
+
+```bash
+pnpm install
+pnpm build
+pnpm dev:playground
+```
+
+Once started, open the local [Playground](http://127.0.0.1:5173/) to test playback.
+
+To use it from another app in the same pnpm workspace, add `"@camthink/player": "workspace:*"` to the app's `package.json`, then run `pnpm install` at the root. React and Vue integrations also need the respective framework installed in the app. Do not assume the package is published on npm. The workspace requires Node.js 22.18+ and pnpm 10.12.1.
+
+## Play a stream
+
+Give the container dimensions and choose the adapter for your server's format:
+
+```html
+<div id="player" style="width: 640px; height: 360px"></div>
+```
+
+```ts
+import { createPlayer } from '@camthink/player';
+
+const player = createPlayer({ latency: 'balanced' }).attach('#player');
+const offError = player.on('error', (error) => console.error(error.code, error.detail));
+player.on('state', ({ state }) => console.log('state:', state));
+
+await player.play({
+  transport: { type: 'ws', url: 'wss://example.com/video' },
+  adapter: 'annexb', // Match the server protocol.
+});
+
+// On teardown:
+// offError();
+// player.destroy();
+```
+
+`play()` starts the connection; its Promise resolving does not mean a frame has appeared. Listen for the `playing` state. Calling `play()` again replaces the current session. A destroyed instance cannot be reused. Browser mixed-content rules may block `ws://` from an HTTPS page.
+
+Continue with [configuration](/camthink-player/en/configuration.md), [API and events](/camthink-player/en/api.md), and [integrations](/camthink-player/en/integration.md).
+
+
+
+---
+url: /camthink-player/en/index.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# Camthink Player SDK
+
+Video streams, made simpler.
+
+> A headless player for H.264 and H.265 raw streams. Connect your WebSocket source and build a playback experience of your own.
+
+[Get started](/en/guide)
+
+## Features
+
+- **Your interface, your way**: A headless, framework-independent core that leaves controls and interactions up to your application.
+- **Adapt to your stream**: Receive video over WebSocket and configure adapters and playback strategies for your stream.
+- **From setup to integration**: Explore configuration, events, and React and Vue examples for your playback use case.
+
+
+
+---
+url: /camthink-player/en/integration.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# Frameworks and advanced usage
+
+## React
+
+```tsx
+import { useMemo } from 'react';
+import { useCTPlayer } from '@camthink/player/react';
+
+function Video({ url }: { url: string }) {
+  const source = useMemo(() => ({
+    transport: { type: 'ws' as const, url }, adapter: 'annexb',
+  }), [url]);
+  const { setContainer, state, stats, error } = useCTPlayer({ source });
+  return <><div ref={setContainer} style={{ width: 640, height: 360 }} />
+    <p>{error?.code ?? state?.state} · {stats?.fps ?? 0} fps</p></>;
+}
+```
+
+The hook creates and destroys the instance with the container. A new `source` object reference starts playback again, so keep it stable. Passing `null` does not stop an existing session. Constructor options are read when the instance is created; changing them does not recreate it. Use `playerRef.current` for instance methods.
+
+## Vue 3
+
+```vue
+<script setup lang="ts">
+import { onMounted, shallowRef } from 'vue';
+import { useCTPlayer } from '@camthink/player/vue';
+import type { CTSource } from '@camthink/player';
+
+const source = shallowRef<CTSource | null>(null);
+const { container, state, error } = useCTPlayer({ source });
+onMounted(() => {
+  source.value = { transport: { type: 'ws', url: 'wss://example.com/video' }, adapter: 'annexb' };
+});
+</script>
+<template>
+  <div ref="container" style="width: 640px; height: 360px" />
+  <p>{{ error?.code ?? state?.state }}</p>
+</template>
+```
+
+Set the source after mounting: the current Vue wrapper starts on source changes and does not retry when a source arrives before the container. Setting it to `null` does not stop an existing session. The instance is destroyed on scope disposal and is accessible through `player`.
+
+## Playback
+
+`mode: 'playback'` uses MSE, retains the buffer, and supports seek and speed where the browser and stream support MSE:
+
+```ts
+await player.play({ transport: { type: 'ws', url: playbackUrl }, adapter: 'annexb', mode: 'playback' });
+player.seek(10);       // seconds; seek within buffered ranges
+player.setSpeed(1.5);  // 0.25–4x
+console.log(player.getTimeline()); // time fields in milliseconds; ranges in seconds
+```
+
+Wait for the pipeline to be ready before operating it. `seek` and `setSpeed` do nothing in live mode.
+
+## Audio and talkback
+
+Set `audio` on the source to enable a separate PCM S16LE WebSocket channel, for example `audio: { url: audioUrl, sampleRate: 16000, channels: 1 }`. Raw PCM without timestamps cannot provide precise A/V synchronization; see [timestamped synchronization](/camthink-player/en/configuration.md#timestamped-audiovideo-synchronization) for the WASM path and its requirements. Use `await player.startTalk(talkUrl, { sampleRate: 16000, chunkMs: 20 })` and `player.stopTalk()` for microphone uplink. The host must handle browser permissions, secure-context requirements, and autoplay policies.
+
+## Troubleshooting
+
+- **Stuck buffering:** check the WebSocket, adapter, and whether the server sends parameter sets and a keyframe after connection.
+- **Protocol parse error:** check the binary message format. Select `annexb` or `avcc` for a known format; use a custom adapter for other protocols. `auto` cannot identify every protocol.
+- **No picture or decode errors:** inspect `error` and `fallback`, browser/stream compatibility, and Worker/WASM network requests.
+- **Stream switch fails:** handle `request-stream`, reply in time, and verify the server switched the encoding.
+- **No reconnect:** check the close code and `transport.reconnect`; normal close and superseded connections do not reconnect by default.
+
+See the [server integration requirements](/camthink-player/en/server-contract.md).
+
+
+
+---
+url: /camthink-player/en/overview.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# Introduction
+
+Camthink Player SDK is a browser video playback SDK for H.264 and H.265 streams. Its headless player library receives binary data over WebSocket, while your application provides the playback interface and interactions.
+
+## What it does
+
+- **Connect streams:** use the built-in Annex B, AVCC, or automatic detection adapters, or supply a custom adapter for another protocol.
+- **Play live and recorded streams:** play live video or seek within buffered ranges and adjust speed in playback mode.
+- **Handle playback state:** use events for state, errors, statistics, and fallback requests, and configure reconnection or stream switching as needed.
+- **Integrate with an application:** use JavaScript or TypeScript directly, or the provided React and Vue interfaces. An optional separate audio channel and talkback support audio-enabled scenarios.
+
+The player selects a WebCodecs, MSE, or WASM decoding path according to the environment. Actual support depends on the browser, device, codec, and stream; playback mode requires MSE support.
+
+## Before you begin
+
+The source must provide a binary WebSocket video stream compatible with the selected adapter. The library does not provide playback controls: your application creates the container and interface and destroys the instance when it is no longer needed.
+
+The `@camthink/player` package is currently private to this workspace. See [Getting started](/camthink-player/en/guide.md) for setup and integration, and [Server integration requirements](/camthink-player/en/server-contract.md) for message formats.
+
+
+
+---
+url: /camthink-player/en/server-contract.md
+---
+
+> For AI agents: the complete documentation index is available at /camthink-player/en/llms.txt, the full documentation bundle is available at /camthink-player/en/llms-full.txt.
+
+# Server integration requirements
+
+The player receives binary video messages over WebSocket. The message format must match the selected adapter; a normal webpage or video-file URL is not a WebSocket video source.
+
+## Video stream formats
+
+| Adapter  | Server message format                                                                                                    |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `annexb` | H.264/H.265 Annex B. The default can reassemble across messages; `framing: 'message'` parses each message independently. |
+| `avcc`   | A complete sequence of NAL units with 4-byte big-endian length prefixes in each message.                                 |
+| `auto`   | Attempts to identify Annex B or complete-message AVCC; use a custom adapter for other formats.                           |
+
+Use `headerBytes` to skip a fixed-size private header on each message. For AVCC with one access unit per message, `ptsOffset` can read a 4-byte big-endian 90 kHz PTS from that header. Timestamps are not required for every input. See [adapter configuration](/camthink-player/en/configuration.md#adapters).
+
+After connecting or reconnecting, the server should provide the parameter sets and a random-access keyframe needed to decode; playback waits for the required data. Test parameter-set and codec changes with the target browsers and streams. Server stream-switch behavior varies by implementation.
+
+## Close and reconnect
+
+By default, close codes 1000–1005 do not trigger a reconnect; code 1008 or reason `Connection replaced` marks a superseded connection. Other closures follow the retry policy. If a server uses normal close to end a short session, set `reconnectOnNormalClose: true`. See [source and reconnects](/camthink-player/en/configuration.md#source-and-reconnects).
+
+## Audio and playback
+
+- **Downstream audio:** send PCM S16LE data over a separate WebSocket and enable it with the source `audio` options. The sample rate must match the server.
+- **Talkback:** `startTalk(url)` sends mono PCM S16LE to a separate WebSocket; the server forwards it to the target device.
+- **Playback:** `mode: 'playback'` uses MSE and seeks only within buffered ranges. Browser and stream support are required.
+
+See [frameworks and advanced usage](/camthink-player/en/integration.md) for examples and limits.
+
+
