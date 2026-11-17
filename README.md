@@ -1,21 +1,21 @@
 # Camthink Player SDK
 
-简体中文 | [English](README.en.md)
+[简体中文](README.zh-CN.md) | English
 
-Camthink Player SDK 是面向浏览器的 H.264/H.265 视频流接入工具包。它提供无界面、框架无关的播放核心，由应用自行实现播放界面和交互。
+Camthink Player SDK integrates H.264/H.265 video streams into browser applications. Its headless, framework-independent core leaves the playback interface and interactions to your application.
 
-[文档](https://camthink-ai.github.io/camthink-player/) · [快速开始](apps/docs/docs/zh/guide.md) · [API](apps/docs/docs/zh/api.md) · [反馈问题](https://github.com/camthink-ai/camthink-player/issues)
+[Documentation](https://camthink-ai.github.io/camthink-player/en/) · [Getting started](apps/docs/docs/en/guide.md) · [API](apps/docs/docs/en/api.md) · [Report an issue](https://github.com/camthink-ai/camthink-player/issues)
 
-## 特性
+## Features
 
-- 通过 WebSocket 接收二进制视频流，支持可插拔的码流适配器。
-- 提供 WebCodecs、MSE 和 WASM 解码路径，实际支持情况取决于浏览器、设备和码流。
-- 核心不绑定 UI 或框架，提供 React 和 Vue 集成入口。
-- 提供 Playground，用于本地播放与诊断。
+- Receive binary video streams over WebSocket with pluggable stream adapters.
+- Use WebCodecs, MSE, and WASM decoding paths, subject to browser, device, and stream support.
+- Build your own interface with a framework-independent core and React and Vue integration entry points.
+- Test and diagnose streams locally in the Playground.
 
-## 快速开始
+## Getting started
 
-需要 Node.js 22.18+（推荐 Node.js 24）和 pnpm 10.12.1。
+Requirements: Node.js 22.18+ (Node.js 24 recommended) and pnpm 10.12.1.
 
 ```bash
 git clone https://github.com/camthink-ai/camthink-player.git
@@ -25,9 +25,9 @@ pnpm build
 pnpm dev:playground
 ```
 
-打开 [http://127.0.0.1:5173](http://127.0.0.1:5173) 使用 Playground。SDK 包名为 `@camthink/player`，当前尚未公开发布；同一 pnpm 工作区的应用可通过 `"@camthink/player": "workspace:*"` 引用。
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) to use the Playground. The SDK package, `@camthink/player`, is currently private and not published. Apps in the same pnpm workspace can reference it with `"@camthink/player": "workspace:*"`.
 
-在具有明确尺寸的容器中接入 SDK：
+Attach the SDK to a container with explicit dimensions:
 
 ```html
 <div id="player" style="width: 640px; height: 360px"></div>
@@ -40,42 +40,41 @@ const player = createPlayer({ latency: 'balanced' }).attach('#player');
 player.on('error', (error) => console.error(error.code, error.detail));
 await player.play({
   transport: { type: 'ws', url: 'wss://example.com/video' },
-  adapter: 'annexb', // 根据服务端码流选择适配器
+  adapter: 'annexb', // Match the adapter to the server stream.
 });
 
-// 不再使用时调用 player.destroy() 释放资源
+// Call player.destroy() when finished to release resources.
 ```
 
-将示例地址替换为提供受支持二进制码流的 WebSocket 服务。详细要求、事件和框架集成请参阅[快速开始](apps/docs/docs/zh/guide.md)与[集成指南](apps/docs/docs/zh/integration.md)。
+Replace the example URL with a WebSocket endpoint that supplies a supported binary stream. See the [getting started](apps/docs/docs/en/guide.md) and [integration](apps/docs/docs/en/integration.md) guides for requirements, events, and framework integrations.
 
-## 文档
+## Documentation
 
-- [在线文档](https://camthink-ai.github.io/camthink-player/) · [配置](apps/docs/docs/zh/configuration.md) · [API 与事件](apps/docs/docs/zh/api.md)
-- [架构](docs/ARCHITECTURE.md) · [服务端协议](docs/SERVER-CONTRACT.md) · [WASM 内核](docs/WASM-KERNEL.md)
+- [Online documentation](https://camthink-ai.github.io/camthink-player/en/) · [Configuration](apps/docs/docs/en/configuration.md) · [API and events](apps/docs/docs/en/api.md)
+- [Architecture](apps/docs/reference/ARCHITECTURE.md) · [Server contract](apps/docs/reference/SERVER-CONTRACT.md) · [WASM kernel](apps/docs/reference/WASM-KERNEL.md)
 
-运行 `pnpm dev:docs` 可在本地预览文档，`pnpm build:docs` 构建静态站点。文档通过 GitHub Actions 发布到 Pages；首次部署需在仓库 Settings → Pages 中将 Source 设置为 **GitHub Actions**。
+Run `pnpm dev:docs` to preview the docs locally or `pnpm build:docs` to build the static site. GitHub Actions deploys the documentation to Pages; for the first deployment, set the repository's Settings → Pages → Source to **GitHub Actions**.
 
-## 开发
+## Development
 
 ```bash
-pnpm test                 # 运行 SDK 测试
-pnpm typecheck            # 检查 SDK 类型
-pnpm build:playground     # 构建 Playground
-pnpm build:docs           # 构建文档站
+pnpm test                 # Run SDK tests
+pnpm typecheck            # Type-check the SDK
+pnpm build:playground     # Build the Playground
+pnpm build:docs           # Build the documentation
 ```
 
-| 目录 | 内容 |
+| Directory | Contents |
 | --- | --- |
-| `packages/player/` | SDK 源码 |
-| `apps/playground/` | 播放与诊断工作台 |
-| `apps/docs/` | 中英文文档站 |
-| `docs/` | 架构与技术资料 |
-| `wasm-kernel-build/` | WASM 解码器构建工具 |
+| `packages/player/` | SDK source |
+| `apps/playground/` | Playback and diagnostics workspace |
+| `apps/docs/` | Documentation in Chinese and English |
+| `wasm-kernel-build/` | WASM decoder build tools |
 
-## 参与贡献
+## Contributing
 
-欢迎通过 [Issues](https://github.com/camthink-ai/camthink-player/issues) 反馈问题和提出建议，也欢迎提交 Pull Request。请参考[贡献指南](CONTRIBUTING.md)，并在提交前运行适用的检查。
+Bug reports and suggestions are welcome through [Issues](https://github.com/camthink-ai/camthink-player/issues), as are pull requests. Please see the [contribution guide](CONTRIBUTING.md) and run the relevant checks before submitting.
 
-## 许可证
+## License
 
-项目原创代码采用 [Apache License 2.0](LICENSE)。第三方组件使用其各自的许可证；仓库中的 WASM 解码器使用 FFmpeg，分发前需根据实际构建确认其许可和相应义务，详见 [WASM 构建说明](wasm-kernel-build/README.md#third-party-code)。
+Project-authored code is licensed under the [Apache License 2.0](LICENSE). Third-party components retain their own licenses. The WASM decoder uses FFmpeg; check the applicable license and distribution obligations for the exact build before distributing it. See the [WASM build notes](wasm-kernel-build/README.md#third-party-code).

@@ -20,3 +20,6 @@ apps/playground/backend/.runtime/*.bin
 apps/playground/backend/.runtime/*.hevc
 apps/playground/backend/.runtime/*.yuv
 apps/playground/backend/.runtime/*.txt
+
+# Local technical materials
+/docs/

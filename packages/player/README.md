@@ -36,4 +36,4 @@ Versions follow semantic versioning (`major.minor.patch`). During `0.x` developm
 
 Run `pnpm install` at the repository root, followed by `pnpm build`, `pnpm test`, and `pnpm typecheck`. Start the playground with `pnpm dev:playground`.
 
-See the [English guide](../../apps/docs/docs/en/guide.md) for usage, and the [architecture](../../docs/ARCHITECTURE.md) and [server contract](../../docs/SERVER-CONTRACT.md) for further details.
+See the [English guide](../../apps/docs/docs/en/guide.md) for usage, and the [architecture](../../apps/docs/reference/ARCHITECTURE.md) and [server contract](../../apps/docs/reference/SERVER-CONTRACT.md) for further details.

@@ -38,7 +38,7 @@ configuration and any local changes corresponding to the distributed binaries.
 Set `BUILD_MT=0` to build only the single-threaded decoder. After replacing
 kernel assets, update `ASSET_VER` and `KERNEL_VERSION` together, then rebuild the
 player. For asset deployment and cross-origin isolation requirements, see the
-[WASM kernel documentation](../docs/WASM-KERNEL.md).
+[WASM kernel documentation](../apps/docs/reference/WASM-KERNEL.md).
 
 ## Smoke test
 
