@@ -15,6 +15,30 @@ import { bytesEqual, frameToAvcc, isH264Vcl, isHevcVcl } from '../media/nalu';
 import { createLogger } from '../shared/log';
 
 const log = createLogger('mse-pipeline');
+const RECOVERY_DELAY_MS = 300;
+const RECOVERY_WINDOW_MS = 60_000;
+const MAX_RECOVERIES = 3;
+
+/** Constant work per indexed NAL; this does not validate the encoded slice payload. */
+function validFrameHeaders(frame: EncodedFrame): boolean {
+  if (frame.nalus.length === 0) return false;
+  for (const n of frame.nalus) {
+    const headerSize = frame.codec === 'h264' ? 1 : 2;
+    if (!Number.isSafeInteger(n.offset) || !Number.isSafeInteger(n.size) || n.offset < 0 || n.size < 4 + headerSize || n.offset + n.size > frame.data.length) return false;
+    const at = n.offset;
+    if (frame.data[at] !== 0 || frame.data[at + 1] !== 0 || frame.data[at + 2] !== 0 || frame.data[at + 3] !== 1) return false;
+    const first = frame.data[at + 4];
+    if (first & 0x80) return false;
+    const actualType = frame.codec === 'h264' ? first & 0x1f : (first >> 1) & 0x3f;
+    if (actualType !== n.type || (frame.codec === 'h264' && actualType === 0)) return false;
+    if (frame.codec === 'h265' && (frame.data[at + 5] & 7) === 0) return false;
+    // An AVC SPS must contain the profile, constraints and level bytes.
+    if (frame.codec === 'h264' && actualType === 7 && n.size < 8) return false;
+    const needsPayload = frame.codec === 'h264' ? isH264Vcl(actualType) || actualType === 7 || actualType === 8 : isHevcVcl(actualType) || (actualType >= 32 && actualType <= 34);
+    if (needsPayload && n.size === 4 + headerSize) return false;
+  }
+  return true;
+}
 
 export class MsePipeline implements Pipeline {
   readonly tech = 'mse';
@@ -30,6 +54,8 @@ export class MsePipeline implements Pipeline {
   private gotKeyframe = false;
   private lastFps = 30;
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
+  private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+  private recoveryTimes: number[] = [];
 
   constructor(private readonly ctx: PipelineContext) {}
 
@@ -44,9 +70,11 @@ export class MsePipeline implements Pipeline {
       video,
       this.ctx.latency,
       {
-        onFatal: (code, detail) => this.ctx.onFatal(code, detail),
+        onFatal: (code, detail) => {
+          if (code === 'DECODE_ERROR' && this.ctx.mode !== 'playback') this.recover(detail);
+          else this.ctx.onFatal(code, detail);
+        },
         onStarted: () => this.ctx.onReady(),
-        onDecodeError: () => this.ctx.onDecodeError?.(),
       },
       this.ctx.mode === 'playback'
     );
@@ -56,6 +84,13 @@ export class MsePipeline implements Pipeline {
     this.statsData.framesIn += 1;
     const source = this.source;
     if (!source) return;
+    if (this.recoveryTimer !== null) { this.statsData.dropped += 1; return; }
+    if (!validFrameHeaders(frame)) {
+      this.statsData.dropped += 1;
+      // An invalid VCL may be a reference for later frames; resume at a random access point.
+      this.gotKeyframe = false;
+      return;
+    }
     if (this.codec === null) this.codec = frame.codec;
     if (frame.codec !== this.codec) return; // 码流切换由 Player 层重建管道
 
@@ -124,6 +159,7 @@ export class MsePipeline implements Pipeline {
     }
 
     // 媒体片段
+    if (this.recoveryTimer !== null) return;
     const hasVcl = frame.nalus.some((n) =>
       this.codec === 'h264' ? isH264Vcl(n.type) : isHevcVcl(n.type)
     );
@@ -183,11 +219,35 @@ export class MsePipeline implements Pipeline {
     this.source?.setSpeed(rate);
   }
 
+  private recover(detail?: unknown): void {
+    if (this.recoveryTimer !== null || !this.source) return;
+    const now = Date.now();
+    this.recoveryTimes = this.recoveryTimes.filter(time => now - time < RECOVERY_WINDOW_MS);
+    if (this.recoveryTimes.length >= MAX_RECOVERIES) {
+      this.ctx.onFatal('DECODE_ERROR', detail);
+      return;
+    }
+    this.recoveryTimes.push(now);
+    this.gotKeyframe = false;
+    log.warn('MSE playback failed; rebuilding and waiting for a keyframe', detail);
+    this.recoveryTimer = setTimeout(() => {
+      this.recoveryTimer = null;
+      if (!this.source) return;
+      this.source.reset();
+      this.initialized = false;
+      this.muxer = null;
+      this.clock.reset();
+      this.lastFps = 30;
+    }, RECOVERY_DELAY_MS);
+  }
+
   timeline(): { durationMs: number | null; positionMs: number; ranges: Array<[number, number]> } {
     return this.source?.timeline() ?? { durationMs: null, positionMs: 0, ranges: [] };
   }
 
   destroy(): void {
+    if (this.recoveryTimer !== null) clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = null;
     this.source?.destroy();
     this.source = null;
     this.muxer = null;

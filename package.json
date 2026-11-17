@@ -1,14 +1,14 @@
 {
-  "name": "ck-player-workspace",
+  "name": "ct-player-workspace",
   "private": true,
   "packageManager": "pnpm@10.12.1",
   "scripts": {
-    "build": "pnpm --filter player build",
-    "test": "pnpm --filter player test",
-    "typecheck": "pnpm --filter player typecheck",
-    "dev:playground": "pnpm --filter ck-player-playground dev",
-    "dev:docs": "pnpm --filter ck-player-docs dev",
-    "build:playground": "pnpm --filter ck-player-playground build",
-    "build:docs": "pnpm --filter ck-player-docs build"
+    "build": "pnpm --filter @camthink/player build",
+    "test": "pnpm --filter @camthink/player test",
+    "typecheck": "pnpm --filter @camthink/player typecheck",
+    "dev:playground": "pnpm --filter ct-player-playground dev",
+    "dev:docs": "pnpm --filter ct-player-docs dev",
+    "build:playground": "pnpm --filter ct-player-playground build",
+    "build:docs": "pnpm --filter ct-player-docs build"
   }
 }

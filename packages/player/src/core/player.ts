@@ -1,18 +1,18 @@
 /**
- * CKPlayer orchestrates transport, pipelines, fallback, and health monitoring.
+ * CTPlayer orchestrates transport, pipelines, fallback, and health monitoring.
  * Public methods expose playback control, snapshots, stats, and events.
  */
 
 import {
   EventBus,
-  type CKEventMap,
+  type CTEventMap,
   type FallbackEvent,
   type Unsubscribe,
 } from '../shared/events';
 import type {
-  CKPlayerOptions,
-  CKSource,
-  CKStats,
+  CTPlayerOptions,
+  CTSource,
+  CTStats,
   EncodedFrame,
   FallbackPolicy,
   LatencyPresetName,
@@ -24,7 +24,7 @@ import type {
   TransportStatus,
   VideoCodec,
 } from '../shared/types';
-import { ckError, type CKErrorCode } from '../shared/errors';
+import { ctError, type CTErrorCode } from '../shared/errors';
 import { setLogLevel, createLogger } from '../shared/log';
 import { detectCapabilities, type CapabilityProfile } from '../shared/capability';
 import { WsTransport } from '../transport/ws';
@@ -42,7 +42,7 @@ import { AudioTalker } from '../audio/talker';
 
 const log = createLogger('player');
 
-export class CKPlayer {
+export class CTPlayer {
   readonly bus = new EventBus();
 
   private render: RenderTargetManager | null = null;
@@ -54,7 +54,7 @@ export class CKPlayer {
   private latencyName: LatencyPresetName;
   private latency: LatencyParams | null = null;
   private readonly policy: FallbackPolicy;
-  private sourceRef: CKSource | null = null;
+  private sourceRef: CTSource | null = null;
   private mode: PlayMode = 'live';
   private readonly wasmOptions: WasmKernelOptions | undefined;
   private audio: PcmAudioChannel | null = null;
@@ -82,7 +82,7 @@ export class CKPlayer {
   private reconnectCount = 0;
   private droppedTotal = 0;
 
-  constructor(opts: CKPlayerOptions = {}) {
+  constructor(opts: CTPlayerOptions = {}) {
     this.latencyName = opts.latency ?? 'balanced';
     this.policy = {
       allowStreamFallback: true,
@@ -104,7 +104,7 @@ export class CKPlayer {
     return this;
   }
 
-  async play(source: CKSource): Promise<void> {
+  async play(source: CTSource): Promise<void> {
     if (this.destroyed) throw new Error('player destroyed');
     if (!this.render) throw new Error('call attach() before play()');
     this.stopSession();
@@ -145,13 +145,14 @@ export class CKPlayer {
         url: source.audio.url,
         sampleRate: source.audio.sampleRate,
         channels: source.audio.channels,
+        parsePacket: source.audio.parsePacket,
       });
       this.audioSyncMaxDriftMs =
         source.audio.sync === false ? null : (source.audio.sync?.maxDriftMs ?? 150);
       void this.audio.start().catch((err) => {
         this.bus.emit(
           'error',
-          ckError('NETWORK_ERROR', { fatal: false, detail: `audio: ${String(err)}` })
+          ctError('NETWORK_ERROR', { fatal: false, detail: `audio: ${String(err)}` })
         );
         this.audio?.close();
         this.audio = null;
@@ -184,10 +185,12 @@ export class CKPlayer {
 
   pause(): void {
     this.pipeline?.suspend();
+    this.audio?.suspend();
     if (this.state !== 'error') this.setState('paused');
   }
 
   resume(): void {
+    this.audio?.resume();
     this.pipeline?.resume();
     if (this.pipeline && this.state === 'paused') this.setState('playing');
   }
@@ -201,7 +204,7 @@ export class CKPlayer {
     // Takes effect on the next play call, when the pipeline is created.
   }
 
-  getStats(): CKStats {
+  getStats(): CTStats {
     const info = this.pipeline?.latencyInfo() ?? { latencyMs: null, bufferedMs: null };
     const pipelineStats = this.pipeline?.stats();
     return {
@@ -220,13 +223,15 @@ export class CKPlayer {
       ...(pipelineStats?.drawTiming ? { drawTiming: pipelineStats.drawTiming } : {}),
       ...(pipelineStats?.decodeErrors !== undefined ? { decodeErrors: pipelineStats.decodeErrors } : {}),
       ...(pipelineStats?.wasmDrops ? { wasmDrops: pipelineStats.wasmDrops } : {}),
+      ...(pipelineStats?.wasmPresentation ? { wasmPresentation: pipelineStats.wasmPresentation } : {}),
+      ...(pipelineStats?.avSync ? { avSync: pipelineStats.avSync } : {}),
       ...(pipelineStats?.wasmPerf ? { wasmPerf: pipelineStats.wasmPerf } : {}),
       fallbacks: this.fallbackCount,
       reconnects: this.reconnectCount,
     };
   }
 
-  on<K extends keyof CKEventMap>(key: K, handler: (payload: CKEventMap[K]) => void): Unsubscribe {
+  on<K extends keyof CTEventMap>(key: K, handler: (payload: CTEventMap[K]) => void): Unsubscribe {
     return this.bus.on(key, handler);
   }
 
@@ -298,7 +303,7 @@ export class CKPlayer {
         if (this.health) this.health.isOpen = false;
         this.bus.emit(
           'error',
-          ckError('NETWORK_ERROR', { fatal: false, detail: { code: s.code, reason: s.reason } })
+          ctError('NETWORK_ERROR', { fatal: false, detail: { code: s.code, reason: s.reason } })
         );
         if (!this.pipeline) this.setState('idle', s.reason);
         break;
@@ -306,22 +311,22 @@ export class CKPlayer {
         if (this.health) this.health.isOpen = false;
         this.bus.emit(
           'error',
-          ckError('SUPERSEDED', { fatal: true, detail: { code: s.code, reason: s.reason } })
+          ctError('SUPERSEDED', { fatal: true, detail: { code: s.code, reason: s.reason } })
         );
         this.setState('error', 'superseded');
         break;
       case 'retry-exhausted':
         if (this.health) this.health.isOpen = false;
-        this.bus.emit('error', ckError('RETRY_EXHAUSTED', { fatal: true }));
+        this.bus.emit('error', ctError('RETRY_EXHAUSTED', { fatal: true }));
         this.setState('error', 'retry exhausted');
         break;
       case 'parse-error':
         if (this.health) this.health.isOpen = false;
-        this.bus.emit('error', ckError('PROTOCOL_PARSE_ERROR', { fatal: true, detail: s.message }));
+        this.bus.emit('error', ctError('PROTOCOL_PARSE_ERROR', { fatal: true, detail: s.message }));
         this.setState('error', s.message);
         break;
       case 'error':
-        this.bus.emit('error', ckError('NETWORK_ERROR', { fatal: false, detail: s.message }));
+        this.bus.emit('error', ctError('NETWORK_ERROR', { fatal: false, detail: s.message }));
         break;
     }
   }
@@ -431,10 +436,13 @@ export class CKPlayer {
       objectFit: 'contain',
       mode: this.mode,
       wasm: this.wasmOptions,
-      onFatal: (code: CKErrorCode, detail?: unknown) => {
+      ...(this.sourceRef?.audio?.parsePacket && this.audioSyncMaxDriftMs !== null
+        ? { audioClock: { getPts90k: () => this.audio?.playbackPts90k ?? null, maxDriftMs: this.audioSyncMaxDriftMs } }
+        : {}),
+      onFatal: (code: CTErrorCode, detail?: unknown) => {
         this.bus.emit(
           'error',
-          ckError(code, { fatal: false, tech, detail, recovery: 'handled by fallback chain' })
+          ctError(code, { fatal: false, tech, detail, recovery: 'handled by fallback chain' })
         );
         if (code === 'CODEC_MISMATCH') {
           this.dispatchMachine({ type: 'codec-mismatch' });
@@ -553,7 +561,7 @@ export class CKPlayer {
         this.lastTransportStats = { bytes: t.bytes, messages: t.messages };
       }
       // A/V sync uses audio as the master clock and seeks to the live edge when video falls too far behind.
-      if (this.audio?.active && this.audioSyncMaxDriftMs !== null && this.pipeline) {
+      if (this.audio?.active && !this.sourceRef?.audio?.parsePacket && this.audioSyncMaxDriftMs !== null && this.pipeline) {
         const v = this.pipeline.latencyInfo().latencyMs;
         const a = this.audio.bufferedMs;
         if (v !== null && v - a > this.audioSyncMaxDriftMs + 200) {
@@ -566,6 +574,6 @@ export class CKPlayer {
   }
 }
 
-export function createPlayer(opts: CKPlayerOptions = {}): CKPlayer {
-  return new CKPlayer(opts);
+export function createPlayer(opts: CTPlayerOptions = {}): CTPlayer {
+  return new CTPlayer(opts);
 }

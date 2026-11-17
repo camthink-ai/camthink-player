@@ -4,14 +4,14 @@
 
 ```tsx
 import { useMemo } from 'react';
-import { useCKPlayer } from 'player/react';
+import { useCTPlayer } from '@camthink/player/react';
 
 function Video({ url }: { url: string }) {
   const source = useMemo(() => ({
     transport: { type: 'ws' as const, url },
     adapter: 'annexb',
   }), [url]);
-  const { setContainer, state, stats, error } = useCKPlayer({ source });
+  const { setContainer, state, stats, error } = useCTPlayer({ source });
   return <><div ref={setContainer} style={{ width: 640, height: 360 }} />
     <p>{error?.code ?? state?.state} · {stats?.fps ?? 0} fps</p></>;
 }
@@ -24,11 +24,11 @@ Hook 随容器创建/销毁实例。`source` 对象引用变化会触发重新�
 ```vue
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue';
-import { useCKPlayer } from 'player/vue';
-import type { CKSource } from 'player';
+import { useCTPlayer } from '@camthink/player/vue';
+import type { CTSource } from '@camthink/player';
 
-const source = shallowRef<CKSource | null>(null);
-const { container, state, error } = useCKPlayer({ source });
+const source = shallowRef<CTSource | null>(null);
+const { container, state, error } = useCTPlayer({ source });
 onMounted(() => {
   source.value = { transport: { type: 'ws', url: 'wss://example.com/video' }, adapter: 'annexb' };
 });
@@ -56,7 +56,7 @@ console.log(player.getTimeline()); // 时间字段为毫秒，ranges 为秒
 
 ## 音频与对讲
 
-`play` 的 `audio` 块启用独立 WebSocket PCM S16LE 音频通道，例如 `audio: { url: audioUrl, sampleRate: 16000, channels: 1 }`。默认启用音画同步，可通过 `sync: false` 关闭。`await player.startTalk(talkUrl, { sampleRate: 16000, chunkMs: 20 })` 开始麦克风上行，`player.stopTalk()` 停止。音频设备权限、安全上下文和浏览器自动播放策略由宿主处理。
+`play` 的 `audio` 块启用独立 WebSocket PCM S16LE 音频通道，例如 `audio: { url: audioUrl, sampleRate: 16000, channels: 1 }`。没有时间戳的裸 PCM 无法提供精确音画同步；WASM 路径的时间戳要求见[配置文档](./configuration)。`await player.startTalk(talkUrl, { sampleRate: 16000, chunkMs: 20 })` 开始麦克风上行，`player.stopTalk()` 停止。音频设备权限、安全上下文和浏览器自动播放策略由宿主处理。
 
 ## 排查
 

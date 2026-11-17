@@ -11,10 +11,7 @@ hero:
   actions:
     - theme: brand
       text: 开始使用
-      link: /zh/guide
-    - theme: alt
-      text: 体验播放器
-      link: http://127.0.0.1:5173/
+      link: /guide
 features:
   - title: 专注播放，界面由你定义
     details: 无 UI、框架无关的播放器核心，让你按照产品需要设计控制和交互。

@@ -13,8 +13,8 @@ const pnpm = process.env.npm_execpath;
 if (!pnpm) throw new Error('Start the playground with pnpm.');
 
 const child = spawn(process.execPath, [
-  pnpm, '--filter', 'ck-player-playground-frontend',
-  '--filter', 'ck-player-playground-backend', '--parallel', '--stream', 'dev',
+  pnpm, '--filter', 'ct-player-playground-frontend',
+  '--filter', 'ct-player-playground-backend', '--parallel', '--stream', 'dev',
 ], { cwd: directory, stdio: ['inherit', 'pipe', 'pipe'] });
 
 child.stdout.pipe(process.stdout);

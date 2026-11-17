@@ -14,7 +14,7 @@ export interface TalkOptions {
 }
 
 const TALK_WORKLET = `
-class CKTalkProcessor extends AudioWorkletProcessor {
+class CTTalkProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.buf = [];
@@ -38,7 +38,7 @@ class CKTalkProcessor extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('ck-talk', CKTalkProcessor);
+registerProcessor('ct-talk', CTTalkProcessor);
 `;
 
 export class AudioTalker {
@@ -58,7 +58,7 @@ export class AudioTalker {
     const blobUrl = URL.createObjectURL(new Blob([TALK_WORKLET], { type: 'application/javascript' }));
     await this.ctx.audioWorklet.addModule(blobUrl);
     URL.revokeObjectURL(blobUrl);
-    this.node = new AudioWorkletNode(this.ctx, 'ck-talk');
+    this.node = new AudioWorkletNode(this.ctx, 'ct-talk');
     const src = this.ctx.createMediaStreamSource(this.stream);
     src.connect(this.node);
 

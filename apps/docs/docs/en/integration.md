@@ -4,13 +4,13 @@
 
 ```tsx
 import { useMemo } from 'react';
-import { useCKPlayer } from 'player/react';
+import { useCTPlayer } from '@camthink/player/react';
 
 function Video({ url }: { url: string }) {
   const source = useMemo(() => ({
     transport: { type: 'ws' as const, url }, adapter: 'annexb',
   }), [url]);
-  const { setContainer, state, stats, error } = useCKPlayer({ source });
+  const { setContainer, state, stats, error } = useCTPlayer({ source });
   return <><div ref={setContainer} style={{ width: 640, height: 360 }} />
     <p>{error?.code ?? state?.state} · {stats?.fps ?? 0} fps</p></>;
 }
@@ -23,11 +23,11 @@ The hook creates and destroys the instance with the container. A new `source` ob
 ```vue
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue';
-import { useCKPlayer } from 'player/vue';
-import type { CKSource } from 'player';
+import { useCTPlayer } from '@camthink/player/vue';
+import type { CTSource } from '@camthink/player';
 
-const source = shallowRef<CKSource | null>(null);
-const { container, state, error } = useCKPlayer({ source });
+const source = shallowRef<CTSource | null>(null);
+const { container, state, error } = useCTPlayer({ source });
 onMounted(() => {
   source.value = { transport: { type: 'ws', url: 'wss://example.com/video' }, adapter: 'annexb' };
 });
@@ -55,7 +55,7 @@ Wait for the pipeline to be ready before operating it. `seek` and `setSpeed` do 
 
 ## Audio and talkback
 
-Set `audio` on the source to enable a separate PCM S16LE WebSocket channel, for example `audio: { url: audioUrl, sampleRate: 16000, channels: 1 }`. A/V sync is enabled by default; disable it with `sync: false`. Use `await player.startTalk(talkUrl, { sampleRate: 16000, chunkMs: 20 })` and `player.stopTalk()` for microphone uplink. The host must handle browser permissions, secure-context requirements, and autoplay policies.
+Set `audio` on the source to enable a separate PCM S16LE WebSocket channel, for example `audio: { url: audioUrl, sampleRate: 16000, channels: 1 }`. Raw PCM without timestamps cannot provide precise A/V synchronization; see [timestamped synchronization](./configuration#timestamped-audiovideo-synchronization) for the WASM path and its requirements. Use `await player.startTalk(talkUrl, { sampleRate: 16000, chunkMs: 20 })` and `player.stopTalk()` for microphone uplink. The host must handle browser permissions, secure-context requirements, and autoplay policies.
 
 ## Troubleshooting
 

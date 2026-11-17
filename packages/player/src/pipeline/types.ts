@@ -1,5 +1,5 @@
 import type { EncodedFrame, PlayMode, TechKind } from '../shared/types';
-import type { CKErrorCode } from '../shared/errors';
+import type { CTErrorCode } from '../shared/errors';
 import type { LatencyParams } from '../core/presets';
 import type { RenderTargetManager } from '../render/render-target';
 import type { WasmKernelOptions } from '../wasm/kernel-client';
@@ -10,8 +10,10 @@ export interface PipelineStats {
   dropped: number;
   drawTiming?: { currentGapMs: number | null; p95GapMs: number | null; stalls: number };
   decodeErrors?: number;
-  wasmDrops?: { beforeConfiguration: number; waitingForKeyframe: number; queueOverflow: number; suspended: number };
-  wasmPerf?: { decodeMs: number | null; roundTripMs: number | null; renderMs: number | null; queue: number; peakQueue: number; samples: number; initMs: number | null };
+  avSync?: { status: 'waiting' | 'active' | 'unavailable'; driftMs: number | null; dropped: number; queued: number };
+  wasmDrops?: { beforeConfiguration: number; waitingForKeyframe: number; queueOverflow: number; suspended: number; presentation?: number };
+  wasmPresentation?: { queued: number; nextInMs: number | null; resets: number };
+  wasmPerf?: { decodeMs: number | null; roundTripMs: number | null; renderMs: number | null; queue: number; peakQueue: number; samples: number; initMs: number | null; recentDecodeMs?: number | null; recentDecodeP95Ms?: number | null; threads?: number | null };
 }
 
 export interface PipelineTimeline {
@@ -28,8 +30,9 @@ export interface PipelineContext {
   mode: PlayMode;
   /** WASM 内核配置（仅 wasm 管道使用） */
   wasm?: WasmKernelOptions;
+  audioClock?: { getPts90k: () => number | null; maxDriftMs: number };
   /** 致命错误 → FallbackMachine 决策 */
-  onFatal: (code: CKErrorCode, detail?: unknown) => void;
+  onFatal: (code: CTErrorCode, detail?: unknown) => void;
   /** 首帧成功呈现 */
   onReady: () => void;
   /** 可恢复解码错误（供 HealthMonitor 风暴计数） */

@@ -1,4 +1,4 @@
-# CK Player
+# CT Player
 
 基于 pnpm workspace 的 H.264/H.265 浏览器播放器及配套工具。
 

@@ -1,5 +1,5 @@
 {
-  "name": "player",
+  "name": "@camthink/player",
   "version": "0.1.0",
   "description": "Headless H.264/H.265 raw-stream browser player engine: WebCodecs/MSE first, WASM fallback, orchestrated degradation, zero UI.",
   "type": "module",

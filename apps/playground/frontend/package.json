@@ -1,5 +1,5 @@
 {
-  "name": "ck-player-playground-frontend",
+  "name": "ct-player-playground-frontend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -30,7 +30,7 @@
     "@types/node": "^24.19.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "player": "workspace:*",
+    "@camthink/player": "workspace:*",
     "typescript": "^5.7.0"
   }
 }

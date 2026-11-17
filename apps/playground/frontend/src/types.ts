@@ -3,9 +3,9 @@
  * 与运行时加载的 /dist/index.js 同源。
  */
 
-import type { CKStats, LatencyPresetName, PlayMode, PlayerState, TechKind } from 'player';
+import type { CTStats, LatencyPresetName, PlayMode, PlayerState, TechKind } from '@camthink/player';
 
-export type { CKStats, LatencyPresetName, PlayMode, PlayerState, TechKind };
+export type { CTStats, LatencyPresetName, PlayMode, PlayerState, TechKind };
 export type TestbedState = PlayerState;
 /** 解码路径选择：'auto' 由播放器自动选路，其余为强制单路径。 */
 export type TechChoice = 'auto' | Exclude<TechKind, 'whep'>;
@@ -58,7 +58,7 @@ export interface LogRecordItem extends LogEntry {
 export interface StatsRecordItem {
   type: 'stats';
   time: string;
-  data: CKStats;
+  data: CTStats;
 }
 
 export interface PlayConfigSnapshot {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CKSource } from '../shared/types';
+import type { CTSource } from '../shared/types';
 import { WsTransport } from './ws';
 
 class FakeWorker {
@@ -17,7 +17,7 @@ describe('transport adapter selection', () => {
   it('uses auto when the source omits an adapter and preserves explicit choices', () => {
     vi.useFakeTimers();
     vi.stubGlobal('Worker', FakeWorker);
-    const source: CKSource = { transport: { type: 'ws', url: 'ws://localhost' } };
+    const source: CTSource = { transport: { type: 'ws', url: 'ws://localhost' } };
     const transport = new WsTransport();
     transport.open(source.transport.url, source.adapter);
     expect(FakeWorker.last.postMessage).toHaveBeenCalledWith(expect.objectContaining({

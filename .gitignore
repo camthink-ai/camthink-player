@@ -6,6 +6,14 @@ apps/docs/doc_build/
 apps/docs/.rspress/
 tmp/
 wasm-kernel-build/
+!wasm-kernel-build/
+wasm-kernel-build/*
+!wasm-kernel-build/glue.c
+!wasm-kernel-build/build.sh
+!wasm-kernel-build/link-mt-variant.sh
+!wasm-kernel-build/smoke.cjs
+!wasm-kernel-build/mt-probe.c
+!wasm-kernel-build/README.md
 
 # 抓流分析转储（重放/分析脚本本身入库）
 apps/playground/backend/.runtime/*.bin

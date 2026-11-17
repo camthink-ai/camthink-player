@@ -1,10 +1,10 @@
 import type {
-  CKStats,
+  CTStats,
   PlayerState,
   StreamChangeRequest,
   TechKind,
 } from './types';
-import type { CKError } from './errors';
+import type { CTError } from './errors';
 
 export type Unsubscribe = () => void;
 
@@ -23,10 +23,10 @@ export interface FallbackEvent {
   reason: string;
 }
 
-export interface CKEventMap {
+export interface CTEventMap {
   state: StateEvent;
-  stats: CKStats;
-  error: CKError;
+  stats: CTStats;
+  error: CTError;
   fallback: FallbackEvent;
   'request-stream': StreamChangeRequest;
 }
@@ -34,9 +34,9 @@ export interface CKEventMap {
 export class EventBus {
   private handlers = new Map<string, Set<(payload: unknown) => void>>();
 
-  on<K extends keyof CKEventMap>(
+  on<K extends keyof CTEventMap>(
     key: K,
-    handler: (payload: CKEventMap[K]) => void
+    handler: (payload: CTEventMap[K]) => void
   ): Unsubscribe {
     let set = this.handlers.get(key as string);
     if (!set) {
@@ -49,7 +49,7 @@ export class EventBus {
     };
   }
 
-  emit<K extends keyof CKEventMap>(key: K, payload: CKEventMap[K]): void {
+  emit<K extends keyof CTEventMap>(key: K, payload: CTEventMap[K]): void {
     const set = this.handlers.get(key as string);
     if (!set) return;
     for (const handler of [...set]) {
@@ -64,7 +64,7 @@ export class EventBus {
   }
 
   /** Whether the event has listeners; an unhandled request-stream is declined immediately. */
-  hasHandlers<K extends keyof CKEventMap>(key: K): boolean {
+  hasHandlers<K extends keyof CTEventMap>(key: K): boolean {
     const set = this.handlers.get(key as string);
     return !!set && set.size > 0;
   }

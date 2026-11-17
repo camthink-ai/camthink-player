@@ -8,13 +8,15 @@
  */
 
 import type { LatencyParams } from '../core/presets';
-import type { CKErrorCode } from '../shared/errors';
+import type { CTErrorCode } from '../shared/errors';
 import { createLogger } from '../shared/log';
 
 const log = createLogger('mse');
+const PLAYBACK_STALL_MS = 5000;
+const RECENT_INPUT_MS = 2000;
 
 interface MseSourceCallbacks {
-  onFatal: (code: CKErrorCode, detail?: unknown) => void;
+  onFatal: (code: CTErrorCode, detail?: unknown) => void;
   onStarted: () => void;
   onDecodeError?: () => void;
 }
@@ -32,6 +34,11 @@ export class MseSource {
   private started = false;
   private suspended = false;
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
+  private stallTimer: ReturnType<typeof setInterval> | null = null;
+  private lastInputAt = 0;
+  private lastProgressAt = 0;
+  private lastPlaybackTime = 0;
+  private stallReported = false;
   private lastSeekTime = 0;
   private lastIosSeekTime = 0;
   private lastDecodeErrorRecovery = 0;
@@ -117,13 +124,18 @@ export class MseSource {
       const sb = this.mediaSource.addSourceBuffer(this.mimeCodec);
       this.sourceBuffer = sb;
       if (sb.mode === 'segments') sb.mode = 'sequence';
-      sb.addEventListener('updateend', () => this.handleUpdateEnd());
+      const gen = this.generation;
+      sb.addEventListener('updateend', () => {
+        if (this.sourceBuffer === sb && this.generation === gen) this.handleUpdateEnd();
+      });
       sb.addEventListener('error', (e) => {
+        if (this.sourceBuffer !== sb || this.generation !== gen) return;
         log.error('SourceBuffer error', e);
         this.cb.onFatal('DECODE_ERROR', { source: 'sourcebuffer' });
       });
       if (!this.playbackMode) {
         this.startCleanupTimer(); // 回放：全量保留，不裁剪
+        this.startStallTimer();
       }
     } catch (err) {
       log.error('addSourceBuffer failed', err);
@@ -258,9 +270,35 @@ export class MseSource {
     }
   }
 
+  private startStallTimer(): void {
+    if (this.stallTimer !== null) clearInterval(this.stallTimer);
+    this.lastProgressAt = Date.now();
+    this.lastPlaybackTime = this.video.currentTime;
+    this.stallReported = false;
+    this.stallTimer = setInterval(() => {
+      const now = Date.now();
+      const current = this.video.currentTime;
+      if (!this.started || this.suspended || document.hidden || this.video.paused || this.video.seeking || this.video.ended || now - this.lastInputAt > RECENT_INPUT_MS) {
+        this.lastProgressAt = now;
+        this.lastPlaybackTime = current;
+        return;
+      }
+      if (Math.abs(current - this.lastPlaybackTime) >= 0.01) {
+        this.lastPlaybackTime = current;
+        this.lastProgressAt = now;
+        return;
+      }
+      if (!this.stallReported && now - this.lastProgressAt >= PLAYBACK_STALL_MS) {
+        this.stallReported = true;
+        this.cb.onFatal('DECODE_ERROR', { source: 'playback-stall' });
+      }
+    }, 1000);
+  }
+
   append(data: Uint8Array): void {
     // 回放模式：后台也要持续灌数据（全量缓冲供 seek）；直播才做后台丢弃
     if (!this.playbackMode && (this.suspended || document.hidden) && this.mediaSource) return;
+    this.lastInputAt = Date.now();
     if (this.frameBuffer.length > this.params.maxPendingFrames) {
       const drop = Math.floor(this.params.maxPendingFrames * 0.3);
       this.frameBuffer.splice(0, drop);
@@ -358,6 +396,7 @@ export class MseSource {
   }
 
   private handleVideoError(e: Event): void {
+    if (!this.mediaSource) return;
     const target = e.target as HTMLVideoElement;
     const err = target?.error;
     if (!err) return;
@@ -384,7 +423,12 @@ export class MseSource {
   }
 
   private closeBuffer(): void {
+    this.generation += 1;
     this.stopCleanupTimer();
+    if (this.stallTimer !== null) clearInterval(this.stallTimer);
+    this.stallTimer = null;
+    this.started = false;
+    this.lastInputAt = 0;
     if (this.sourceBuffer) {
       try {
         if (this.mediaSource && this.mediaSource.sourceBuffers.length > 0) {

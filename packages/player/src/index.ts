@@ -1,11 +1,11 @@
 /**
  * Main entry point for the headless player engine and its events.
  * Vanilla: createPlayer(opts).attach('#el').then(play({ source }))
- * React/Vue: see the 'player/react' and 'player/vue' entry points.
+ * React/Vue: see the '@camthink/player/react' and '@camthink/player/vue' entry points.
  */
 
 export { VERSION } from './version';
-export { CKPlayer, createPlayer } from './core/player';
+export { CTPlayer, createPlayer } from './core/player';
 export { detectCapabilities, detectPlatform, resetCapabilityCache } from './shared/capability';
 export type { CapabilityProfile, PlatformInfo } from './shared/capability';
 export { BUILTIN_ADAPTERS, createBuiltinAdapter, isBuiltinAdapter } from './adapters/registry';
@@ -21,13 +21,13 @@ export { resolveLatencyParams } from './core/presets';
 export type { LatencyParams } from './core/presets';
 export { EventBus } from './shared/events';
 export type {
-  CKEventMap,
+  CTEventMap,
   FallbackEvent,
   FallbackLevel,
   StateEvent,
   Unsubscribe,
 } from './shared/events';
-export type { CKError, CKErrorCode } from './shared/errors';
+export type { CTError, CTErrorCode } from './shared/errors';
 export type * from './shared/types';
 export { DEFAULT_RECONNECT_POLICY } from './transport/reconnect';
 export { PcmRing } from './audio/pcm-ring';

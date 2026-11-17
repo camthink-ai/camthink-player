@@ -4,7 +4,7 @@ import { ActionButton } from '@/components/ActionButton';
 import { icons } from '@/lib/icons';
 import { stateLabels } from '@/config';
 import type { PlayerTimeline } from '@/lib/player';
-import type { CKStats, PlayMode, TechDisplay, TestbedState } from '@/types';
+import type { CTStats, PlayMode, TechDisplay, TestbedState } from '@/types';
 
 interface ViewerPanelProps {
   viewRef: RefObject<HTMLDivElement | null>;
@@ -12,7 +12,7 @@ interface ViewerPanelProps {
   channelCount: number;
   channels: Record<number, { state: string; tech?: string; fps?: number; renderedFps?: number; error?: string }>;
   state: TestbedState;
-  stats: CKStats | null;
+  stats: CTStats | null;
   tech: TechDisplay;
   mode: PlayMode;
   timeline: PlayerTimeline | null;

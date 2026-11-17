@@ -12,9 +12,6 @@ hero:
     - theme: brand
       text: Get started
       link: /en/guide
-    - theme: alt
-      text: Try the player
-      link: http://127.0.0.1:5173/
 features:
   - title: Your interface, your way
     details: A headless, framework-independent core that leaves controls and interactions up to your application.

@@ -1,31 +1,31 @@
 /**
  * React integration. Usage:
- *   const { setContainer, state, stats } = useCKPlayer({ source, latency: 'balanced' });
+ *   const { setContainer, state, stats } = useCTPlayer({ source, latency: 'balanced' });
  *   return <div ref={setContainer} style={{ width: 640, height: 360 }} />;
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { CKPlayer } from '../index';
+import { CTPlayer } from '../index';
 import type {
-  CKError,
-  CKPlayerOptions,
-  CKSource,
-  CKStats,
+  CTError,
+  CTPlayerOptions,
+  CTSource,
+  CTStats,
   StateEvent,
   StreamChangeResponse,
 } from '../index';
 
-export interface UseCKPlayerOptions extends CKPlayerOptions {
+export interface UseCTPlayerOptions extends CTPlayerOptions {
   /** null disables playback; changing the object reference triggers a reconnect. */
-  source: CKSource | null;
+  source: CTSource | null;
 }
 
-export function useCKPlayer(options: UseCKPlayerOptions) {
+export function useCTPlayer(options: UseCTPlayerOptions) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const playerRef = useRef<CKPlayer | null>(null);
+  const playerRef = useRef<CTPlayer | null>(null);
   const [state, setState] = useState<StateEvent | null>(null);
-  const [stats, setStats] = useState<CKStats | null>(null);
-  const [error, setError] = useState<CKError | null>(null);
+  const [stats, setStats] = useState<CTStats | null>(null);
+  const [error, setError] = useState<CTError | null>(null);
 
   // Keep options in a ref so a new object on each render does not recreate the player.
   const optionsRef = useRef(options);
@@ -34,7 +34,7 @@ export function useCKPlayer(options: UseCKPlayerOptions) {
 
   useEffect(() => {
     if (!container) return;
-    const player = new CKPlayer(optionsRef.current);
+    const player = new CTPlayer(optionsRef.current);
     playerRef.current = player;
     player.attach(container);
     const offs = [

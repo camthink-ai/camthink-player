@@ -31,9 +31,9 @@
 
 ```
 ┌────────────────────────────────────────────────────────────────┐
-│ L6 接入层   @player/react · @player/vue · vanilla (各<100行)│
+│ L6 接入层   @camthink/player/react · @camthink/player/vue · vanilla (各<100行)│
 ├────────────────────────────────────────────────────────────────┤
-│ L5 公开API  CKPlayer 类 · 事件总线 · 类型定义 · presets            │
+│ L5 公开API  CTPlayer 类 · 事件总线 · 类型定义 · presets            │
 ├────────────────────────────────────────────────────────────────┤
 │ L4 编排层   CapabilityDetector · HealthMonitor · FallbackController│
 │            (技术×码流×清晰度 三维降级状态机)      Policy/Presets   │
@@ -299,8 +299,8 @@ player/                        # pnpm monorepo
 │   ├── transport-ws/             # L1 WS worker（含 worker 内适配器运行时）
 │   ├── adapters/                 # 内置 SourceAdapter 集(annexb/avcc/neoruntime/ne301)
 │   ├── wasm-loader/              # L1 wasm 内核加载器(懒加载+版本协商)
-│   ├── react/                    # useCKPlayer
-│   ├── vue/                      # useCKPlayer composable
+│   ├── react/                    # useCTPlayer
+│   ├── vue/                      # useCTPlayer composable
 │   └── shared/                   # 类型/日志/探测(零依赖)
 ├── wasm/                         # §6 的构建管线（产物不进 git）
 ├── testbed/                      # 测试场：Node 假设备服务器(可配帧头协议的推流器) + 演示页
@@ -308,10 +308,10 @@ player/                        # pnpm monorepo
 └── 顶层: tsconfig(base) · vitest.workspace · changesets · size-limit · eslint(flat)
 ```
 
-- **构建**：TS strict；tsup 产出 ESM+CJS+d.ts；`exports` 子路径：`player`、`player/react`、`player/vue`、`player/adapters/*`
+- **构建**：TS strict；tsup 产出 ESM+CJS+d.ts；`exports` 子路径：`@camthink/player`、`@camthink/player/react`、`@camthink/player/vue`
 - **体积预算（CI size-limit 强制）**：core ≤ 80KB gz；全部静态模块合计 ≤ 120KB gz；wasm/适配器 worker 动态加载不计入
 - **目标环境**：ES2020；浏览器矩阵见 §12
-- **包名**：`player`（npm 未占用，已核）。⚠️ `ckplayer`（无连字符）为老牌播放器（v3.1.2 活跃），存在品牌混淆，发布名待定（ADR-06）
+- **包名**：`@camthink/player`（工作区私有包；正式发布前需确认作用域权限）。
 
 ---
 
@@ -322,7 +322,7 @@ player/                        # pnpm monorepo
 ```html
 <div id="player"></div>
 <script type="module">
-  import { createPlayer } from 'player';
+  import { createPlayer } from '@camthink/player';
   const p = createPlayer({ latency: 'balanced' }).attach('#player');
   p.play({
     transport: { type: 'ws', url: 'wss://dev/api/v1/h264/main?token=...' },
@@ -334,7 +334,7 @@ player/                        # pnpm monorepo
 ### 8.2 React
 
 ```tsx
-const { attach, state, stats, error } = useCKPlayer({
+const { attach, state, stats, error } = useCTPlayer({
   latency: 'balanced',
   source: { transport: { type: 'ws', url: wsUrl }, adapter: 'neoruntime' },
 });
@@ -355,7 +355,7 @@ p.on('requestStream', async (req) => {
 
 ```
 play(source) · pause() · resume() · destroy() · snapshot(): Promise<Blob>
-setLatency(preset) · setFallbackPolicy(policy) · getStats(): CKStats
+setLatency(preset) · setFallbackPolicy(policy) · getStats(): CTStats
 unmute()   // iOS 手势解锁音频（四期音频）
 事件: state / stats(1Hz) / fallback(from,to,reason) / requestStream / error / superseded
 ```
@@ -365,7 +365,7 @@ unmute()   // iOS 手势解锁音频（四期音频）
 ## 9. 事件与错误体系
 
 ```ts
-type CKErrorCode =
+type CTErrorCode =
   // 网络/传输
   | 'NETWORK_ERROR' | 'AUTH_FAILED' | 'SUPERSEDED' | 'RETRY_EXHAUSTED'
   // 协议/流
@@ -375,8 +375,8 @@ type CKErrorCode =
   // 资源
   | 'WORKER_CRASHED' | 'WASM_LOAD_FAILED' | 'RENDER_INIT_FAILED';
 
-interface CKError {
-  code: CKErrorCode;
+interface CTError {
+  code: CTErrorCode;
   fatal: boolean;          // fatal=false: 已被降级链处理，仅通知
   tech?: TechKind;         // 发生在哪条管道
   detail?: unknown;        // 原始错误(VideoDecoder error / MediaError code 等)
@@ -453,7 +453,7 @@ interface CKError {
 | ADR-03 | H.265 无硬解时**默认码流级降级**(请求 H.264)，WASM 仅在宿主拒绝切流后启用，720p 封顶 | ✅ 默认(可配) | "切流"的观感代价低于"卡顿"；policy 可反转为 wasm 优先 |
 | ADR-04 | WebRTC 仅支持 WHEP 标准，三期 | ✅ 已定 | 依赖后端媒体面建设 |
 | ADR-05 | 回放/音频不进一期 | ✅ 已定 | 直播链路先闭环 |
-| ADR-06 | 发布包名 `player` vs 换名规避 ckplayer 混淆 | ⚠️ 待定 | npm `player` 未占用、`ckplayer` 被占；换名候选在启动前定 |
+| ADR-06 | 播放器包命名 | 已确定 | 工作区包名为 `@camthink/player`；发布前确认作用域权限 |
 | ADR-07 | 开源与否 / license | ⚠️ 待定 | 架构已保证 LGPL wasm 可剥离，两条路都通 |
 | ADR-08 | 时间戳策略：设备 PTS 可信则用，否则本地合成 | ✅ 已定 | 移植可信性校验 + EWMA 估计 |
 

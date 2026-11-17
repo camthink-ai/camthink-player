@@ -12,6 +12,10 @@ export interface PacedPresenterOptions<T> {
   jitterMs: number;
   /** Maximum queue size; excess frames with the earliest due time are discarded. */
   maxPending: number;
+  /** Optional maximum PTS scheduling drift in milliseconds before resetting the timeline. */
+  maxLeadMs?: number;
+  /** Re-anchor to the newest frame when a live presentation queue overflows. */
+  resyncOnOverflow?: boolean;
   present: (item: T) => void;
   /** Recycle discarded items when overdue frames are collapsed or the queue is cleared. */
   discard: (item: T) => void;
@@ -29,11 +33,16 @@ export class PacedPresenter<T> {
   private epochMs: number | null = null;
   private basePts: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private resets = 0;
 
   constructor(private readonly opts: PacedPresenterOptions<T>) {}
 
   get size(): number {
     return this.queue.length;
+  }
+
+  get diagnostics() {
+    return { queued: this.queue.length, nextInMs: this.queue.length ? this.queue[0].dueMs - this.now() : null, resets: this.resets };
   }
 
   private now(): number {
@@ -44,7 +53,17 @@ export class PacedPresenter<T> {
     if (entries.length === 0) return;
     const now = this.now();
     for (const e of entries) this.insert(e, now);
-    while (this.queue.length > this.opts.maxPending) this.opts.discard(this.queue.shift()!.item);
+    if (this.opts.resyncOnOverflow && this.queue.length > this.opts.maxPending) {
+      const newest = this.queue.pop()!;
+      this.clear();
+      this.resets++;
+      this.basePts = newest.pts;
+      this.epochMs = now + this.opts.jitterMs;
+      newest.dueMs = this.epochMs;
+      this.queue.push(newest);
+    } else {
+      while (this.queue.length > this.opts.maxPending) this.opts.discard(this.queue.shift()!.item);
+    }
     this.schedule();
   }
 
@@ -54,6 +73,14 @@ export class PacedPresenter<T> {
       this.epochMs = now + this.opts.jitterMs;
     }
     let dueMs = this.epochMs + ((e.pts - this.basePts) | 0) / 90;
+    if (this.opts.maxLeadMs !== undefined && Math.abs(dueMs - now) > this.opts.maxLeadMs) {
+      // Timestamp discontinuities must not leave live frames waiting indefinitely.
+      this.clear();
+      this.resets++;
+      this.basePts = e.pts;
+      this.epochMs = now + this.opts.jitterMs;
+      dueMs = this.epochMs;
+    }
     // Re-anchor after a long interruption to avoid immediately releasing new frames.
     if (this.queue.length === 0 && dueMs < now - 50) {
       this.basePts = e.pts;

@@ -10,8 +10,8 @@ import { createDefaultConfig, stateLabels } from '@/config';
 import { loadPlayer, type PlayerModule, type PlayerTimeline } from '@/lib/player';
 import { errText } from '@/lib/utils';
 import { LogCenter } from '@/LogCenter';
-import type { CKStats, LogEntry, PlayConfigRecordItem, RecordItem, TechDisplay, TestbedConfig, TestbedState } from '@/types';
-import type { CKPlayer } from 'player';
+import type { CTStats, LogEntry, PlayConfigRecordItem, RecordItem, TechDisplay, TestbedConfig, TestbedState } from '@/types';
+import type { CTPlayer } from '@camthink/player';
 
 const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
 const query = new URLSearchParams(location.search);
@@ -23,7 +23,7 @@ export function App() {
   const [devices, setDevices] = useState<string[]>([]);
   const [cameraHint, setCameraHint] = useState('正在查找摄像头…');
   const [state, setState] = useState<TestbedState>('idle');
-  const [stats, setStats] = useState<CKStats | null>(null);
+  const [stats, setStats] = useState<CTStats | null>(null);
   const [tech, setTech] = useState<TechDisplay>('auto');
   const [events, setEvents] = useState<LogEntry[]>([]);
   const [elapsed, setElapsed] = useState(0);
@@ -36,9 +36,9 @@ export function App() {
   const [startError, setStartError] = useState('');
   const updateAdvanced = <K extends keyof AdvancedConfig>(key: K, value: AdvancedConfig[K]) => setAdvanced(current => ({ ...current, [key]: value }));
   const [channels, setChannels] = useState<Record<number, { state: string; tech?: string; fps?: number; renderedFps?: number; error?: string }>>({});
-  const extraPlayers = useRef<CKPlayer[]>([]);
+  const extraPlayers = useRef<CTPlayer[]>([]);
   const extraViews = useRef<Record<number, HTMLDivElement | null>>({});
-  const instance = useRef<CKPlayer | null>(null);
+  const instance = useRef<CTPlayer | null>(null);
   const view = useRef<HTMLDivElement | null>(null);
   const records = useRef<RecordItem[]>([]);
   const capture = useRef<string | null>(null);

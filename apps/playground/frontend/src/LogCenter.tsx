@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { downloadJSON } from '@/lib/download';
 import { icon } from '@/lib/icons';
 import type { FrameLogResponse, FrameRow, LogCategory, LogEntry, LogRecordItem, RecordItem, StatsRecordItem } from '@/types';
-import type { CKStats } from 'player';
+import type { CTStats } from '@camthink/player';
 
 const PAGE_SIZE = 50;
 const PREVIEW_LIMIT = 5000;
@@ -27,7 +27,7 @@ interface LogCenterProps {
   records: { current: RecordItem[] };
   /** 仅用于触发预览刷新的事件版本号。 */
   revision: LogEntry[];
-  statsRevision: CKStats | null;
+  statsRevision: CTStats | null;
   captureId: string | null;
 }
 
@@ -41,7 +41,7 @@ function EventRowView({ row }: { row: LogRecordItem }) {
 }
 
 function MetricRowView({ row }: { row: StatsRecordItem }) {
-  const d: CKStats | undefined = row.data;
+  const d: CTStats | undefined = row.data;
   return <tr>
     <td className="log-time">{timeText(row.time)}</td>
     <td>{val(d?.state)} / {val(d?.tech)}</td>

@@ -20,7 +20,7 @@ interface PlayerModule {
   BUILTIN_ADAPTERS: Record<string, () => ProbeAdapter>;
 }
 
-const root = path.resolve(process.env.CK_PLAYER_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'packages', 'player'));
+const root = path.resolve(process.env.CT_PLAYER_ROOT || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'packages', 'player'));
 const { BUILTIN_ADAPTERS } = (await import(pathToFileURL(path.join(root, 'dist', 'index.js')).href)) as PlayerModule;
 
 const url = process.argv[2] || 'ws://192.168.10.10:8081/stream';

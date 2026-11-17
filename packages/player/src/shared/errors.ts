@@ -1,4 +1,4 @@
-export type CKErrorCode =
+export type CTErrorCode =
   | 'NETWORK_ERROR'
   | 'AUTH_FAILED'
   | 'SUPERSEDED'
@@ -15,8 +15,8 @@ export type CKErrorCode =
   | 'RENDER_INIT_FAILED'
   | 'DESTROYED';
 
-export interface CKError {
-  code: CKErrorCode;
+export interface CTError {
+  code: CTErrorCode;
   /** fatal=true means playback stopped after exhausting recovery; false reports a handled or recoverable error. */
   fatal: boolean;
   tech?: 'webcodecs' | 'mse' | 'wasm' | 'whep';
@@ -25,10 +25,10 @@ export interface CKError {
   recovery?: string;
 }
 
-export function ckError(
-  code: CKErrorCode,
-  opts: { fatal?: boolean; tech?: CKError['tech']; detail?: unknown; recovery?: string } = {}
-): CKError {
+export function ctError(
+  code: CTErrorCode,
+  opts: { fatal?: boolean; tech?: CTError['tech']; detail?: unknown; recovery?: string } = {}
+): CTError {
   return {
     code,
     fatal: opts.fatal ?? true,

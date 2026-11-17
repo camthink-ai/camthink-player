@@ -7,7 +7,7 @@ import type { PlatformInfo } from '../shared/capability';
 export interface LatencyParams {
   /** Startup buffer in milliseconds. */
   startBufferMs: number;
-  /** WebCodecs presentation jitter buffer in milliseconds. */
+  /** Presentation jitter buffer in milliseconds for WebCodecs and timestamped WASM frames. */
   jitterBufferMs: number;
   /** Delay in milliseconds above which playback rate increases to catch up. */
   chaseStartMs: number;

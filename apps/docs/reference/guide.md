@@ -3,7 +3,7 @@
 无 UI、框架无关的 H.264/H.265 裸流浏览器播放引擎。WebCodecs/MSE 硬解优先、WASM 软解兜底（二期）、技术×码流×清晰度三维降级编排，覆盖 iOS / Android / Windows / macOS。
 
 - **零 UI**：只提供引擎与事件，界面完全由宿主掌控
-- **零门槛**：vanilla 3 行起步；`player/react`、`player/vue` 子路径按需引入（optional peerDependencies）
+- **零门槛**：vanilla 3 行起步；`@camthink/player/react`、`@camthink/player/vue` 子路径按需引入（optional peerDependencies）
 - **私有协议可插拔**：内置可选 `auto` 识别，以及 `annexb` / `avcc` / `neoruntime` / `ne301` 流适配器，自定义帧头协议只需实现 `SourceAdapter`
 - **降级链集中**：解码器级（WebCodecs→MSE）、码流级（H.265→请求宿主切 H.264）、清晰度级（WASM 封顶，二期）
 
@@ -16,7 +16,7 @@
 ```html
 <div id="player" style="width:640px;height:360px"></div>
 <script type="module">
-  import { createPlayer } from 'player';
+  import { createPlayer } from '@camthink/player';
 
   const player = createPlayer({ latency: 'balanced' }).attach('#player');
   player.play({
@@ -35,9 +35,9 @@
 ### React
 
 ```tsx
-import { useCKPlayer } from 'player/react';
+import { useCTPlayer } from '@camthink/player/react';
 
-const { setContainer, state, stats } = useCKPlayer({
+const { setContainer, state, stats } = useCTPlayer({
   latency: 'balanced',
   source: { transport: { type: 'ws', url: wsUrl }, adapter: 'neoruntime' },
 });
@@ -48,8 +48,8 @@ return <div ref={setContainer} style={{ width: 640, height: 360 }} />;
 
 ```vue
 <script setup>
-import { useCKPlayer } from 'player/vue';
-const { container, stats, state } = useCKPlayer({
+import { useCTPlayer } from '@camthink/player/vue';
+const { container, stats, state } = useCTPlayer({
   source: { transport: { type: 'ws', url: wsUrl }, adapter: 'neoruntime' },
 });
 </script>
@@ -61,9 +61,9 @@ const { container, stats, state } = useCKPlayer({
 | 事件 | 载荷 | 说明 |
 |---|---|---|
 | `state` | `{ state, tech, detail? }` | idle/connecting/buffering/playing/paused/degraded/ended/error |
-| `stats` | `CKStats`（1Hz） | fps/pps/带宽/延迟/缓冲/丢帧/降级次数/重连次数 |
+| `stats` | `CTStats`（1Hz） | fps/pps/带宽/延迟/缓冲/丢帧/降级次数/重连次数 |
 | `fallback` | `{ from, to, level, reason }` | level = tech / stream / quality |
-| `error` | `CKError` | `fatal=false` 表示已被降级链处理 |
+| `error` | `CTError` | `fatal=false` 表示已被降级链处理 |
 | `request-stream` | `{ codec, reason, current }` | 码流级降级请求，宿主处理后调用 `respondStreamChange` |
 
 ## H.265 WebCodecs
@@ -103,7 +103,7 @@ pnpm typecheck
 
 ### 独立测试平台
 
-工作台位于 `apps/playground`，前端和后端分别位于其 `frontend/` 与 `backend/`。在仓库根目录执行 `pnpm build` 后，使用 `pnpm dev:playground` 启动；可通过后端环境变量 `CK_PLAYER_ROOT` 指定其他播放器包目录。
+工作台位于 `apps/playground`，前端和后端分别位于其 `frontend/` 与 `backend/`。在仓库根目录执行 `pnpm build` 后，使用 `pnpm dev:playground` 启动；可通过后端环境变量 `CT_PLAYER_ROOT` 指定其他播放器包目录。
 
 ## 服务端契约（摘要，全文见 docs/SERVER-CONTRACT.md）
 
@@ -118,6 +118,6 @@ pnpm typecheck
 - **三期**：WHEP (WebRTC) 接入
 - **四期 ✅**：回放模式（mode=playback 全量缓冲 + seek/0.25–4x 倍速）与音频/对讲（PCM WS + AudioWorklet + A/V 同步 + 麦克风上行）
 
-包名 `player` 已核实未被 npm 占用；与老牌 `ckplayer`（无连字符）无关联，正式发布前建议复核命名（ADR-06）。
+工作区包名为 `@camthink/player`；发布前需确认 npm 作用域权限。
 
 

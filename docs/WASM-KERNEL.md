@@ -13,8 +13,10 @@ SIMD（-msimd128），wasm 1.87MB。胶水 `glue.c` 采用 avcodec send/receive 
 
 ```
 FFMpegContextCreate(宽, 高, codetype)  codetype: 0=h264, 3=h265
-Decode(ch, ptr, size)  输入 [可选 88B 厂商头(33 22 11 xx)|]AnnexB AU；
-                       出帧同步回调 thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC)
+Decode(ch, ptr, size) / DecodeTimed(ch, ptr, size, pts90k)
+                       输入 [可选 88B 厂商头(33 22 11 xx)|]AnnexB AU；
+                       出帧同步回调 thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC, pts90k)
+                       （最后一项是解码器输出画面的 PTS；-1 表示不可用）
                        （AVFrame 三平面指针 + stride，平面数据仅回调期间有效；
                        worker 单次行拷贝直出 transfer 缓冲，无中间打包拷贝。
                        旧内核 3 参打包 ABI (dataPtr, w, h) 由 worker 自动兼容）

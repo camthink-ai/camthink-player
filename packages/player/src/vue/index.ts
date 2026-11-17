@@ -1,31 +1,31 @@
 /**
  * Vue 3 integration. Usage:
- *   const { container, stats, state } = useCKPlayer({ source, latency: 'balanced' });
+ *   const { container, stats, state } = useCTPlayer({ source, latency: 'balanced' });
  *   <template><div ref="container" style="width:640px;height:360px" /></template>
  */
 
 import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue';
 import type { MaybeRefOrGetter } from 'vue';
-import { CKPlayer } from '../index';
+import { CTPlayer } from '../index';
 import type {
-  CKError,
-  CKPlayerOptions,
-  CKSource,
-  CKStats,
+  CTError,
+  CTPlayerOptions,
+  CTSource,
+  CTStats,
   StateEvent,
   StreamChangeResponse,
 } from '../index';
 
-export interface UseCKPlayerOptions extends CKPlayerOptions {
-  source: MaybeRefOrGetter<CKSource | null>;
+export interface UseCTPlayerOptions extends CTPlayerOptions {
+  source: MaybeRefOrGetter<CTSource | null>;
 }
 
-export function useCKPlayer(options: UseCKPlayerOptions) {
+export function useCTPlayer(options: UseCTPlayerOptions) {
   const container = ref<HTMLElement | null>(null);
-  const player = shallowRef<CKPlayer | null>(null);
+  const player = shallowRef<CTPlayer | null>(null);
   const state = ref<StateEvent | null>(null);
-  const stats = ref<CKStats | null>(null);
-  const error = ref<CKError | null>(null);
+  const stats = ref<CTStats | null>(null);
+  const error = ref<CTError | null>(null);
 
   watch(
     container,
@@ -33,7 +33,7 @@ export function useCKPlayer(options: UseCKPlayerOptions) {
       player.value?.destroy();
       player.value = null;
       if (!el) return;
-      const p = new CKPlayer(options);
+      const p = new CTPlayer(options);
       p.attach(el);
       p.on('state', (s) => {
         state.value = s;

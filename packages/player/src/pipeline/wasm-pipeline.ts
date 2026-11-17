@@ -4,11 +4,9 @@
  * 背压策略：信用制下发（worker 内在途 ≤ MAX_INFLIGHT_DECODES 帧），本地等待队列
  * 超水位时整体清空贴 live edge，之后关键帧必发保持解码器同步。
  *
- * 顺序契约：解码序推流的设备（Hailo 系，到达序≠显示序）**不做渲染层重排**——
- * libavcodec 内核（send/receive）自带 DPB 显示序调度，实测（内容比对：内核输出
- * 帧与 ffmpeg 显示序参考一一对应）输出即显示序，解码完成直接上屏即为正确顺序。
- * 帧事件回传的 seq/pts 属于"触发本次解码的消息"而非输出内容，不能用于排序
- * 或 PTS 定时（据此重排会把已排好的帧再打乱 = 持续回退抖动）。
+ * The decoder outputs pictures in presentation order. When output-picture PTS is
+ * available, schedule presentation against the audio clock or a jitter buffer.
+ * Never use the input request sequence as the output picture's timestamp.
  */
 
 import type { EncodedFrame } from '../shared/types';
@@ -19,6 +17,8 @@ import { parseH264SpsCodedSize } from '../media/sps-h264';
 import { parseHevcSpsResolution } from '../media/fmp4/hevc-muxer';
 import { createLogger } from '../shared/log';
 import { DrawTiming } from './draw-timing';
+import { AudioPresenter } from '../media/audio-presenter';
+import { PacedPresenter } from '../media/paced-presenter';
 
 const log = createLogger('wasm-pipeline');
 
@@ -35,12 +35,15 @@ const MAX_INFLIGHT_DECODES = 3;
 const QUEUE_HARD_LIMIT = 64;
 const QUEUE_SOFT_DEPTH = 8;
 const QUEUE_HEAD_MAX_AGE_MS = 1500;
+const RECOVERY_KEYFRAME_MAX_AGE_MS = 1000;
 
 export class WasmPipeline implements Pipeline {
   readonly tech = 'wasm';
 
   private kernel: WasmKernelClient | null = null;
   private renderer: WebGLYuvRenderer | null = null;
+  private presenter: AudioPresenter<{ yuv: ArrayBuffer; width: number; height: number }> | null = null;
+  private pacedPresenter: PacedPresenter<{ yuv: ArrayBuffer; width: number; height: number }> | null = null;
   private configured = false;
   private hasKey = false;
   private suspended = false;
@@ -52,7 +55,7 @@ export class WasmPipeline implements Pipeline {
   private renderSamples = 0;
   private readonly drawTiming = new DrawTiming();
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
-  private dropReasons = { beforeConfiguration: 0, waitingForKeyframe: 0, queueOverflow: 0, suspended: 0 };
+  private dropReasons = { beforeConfiguration: 0, waitingForKeyframe: 0, queueOverflow: 0, suspended: 0, presentation: 0 };
   /** 等待下发 worker 的帧（信用制：仅在途 < MAX_INFLIGHT_DECODES 时发送） */
   private waiting: { frame: EncodedFrame; at: number }[] = [];
   private peakQueueLen = 0;
@@ -73,6 +76,23 @@ export class WasmPipeline implements Pipeline {
       this.renderer.destroy();
       this.renderer = null;
       this.ctx.onFatal('RENDER_INIT_FAILED', 'WebGL unavailable');
+    }
+    if (this.renderer && this.ctx.audioClock) {
+      this.presenter = new AudioPresenter({
+        clock: this.ctx.audioClock.getPts90k,
+        maxDriftMs: this.ctx.audioClock.maxDriftMs,
+        present: frame => this.drawFrame(frame.yuv, frame.width, frame.height),
+        discard: frame => { this.statsData.dropped++; this.dropReasons.presentation++; this.kernel?.recycle(frame.yuv); },
+      });
+    } else if (this.renderer && this.ctx.latency.jitterBufferMs > 0) {
+      this.pacedPresenter = new PacedPresenter({
+        jitterMs: this.ctx.latency.jitterBufferMs,
+        maxPending: this.ctx.latency.maxPendingFrames,
+        maxLeadMs: 1500,
+        resyncOnOverflow: true,
+        present: frame => this.drawFrame(frame.yuv, frame.width, frame.height),
+        discard: frame => { this.statsData.dropped++; this.dropReasons.presentation++; this.kernel?.recycle(frame.yuv); },
+      });
     }
   }
 
@@ -149,16 +169,25 @@ export class WasmPipeline implements Pipeline {
     const head = this.waiting[0];
     if (this.waiting.length > QUEUE_HARD_LIMIT ||
         (this.waiting.length >= QUEUE_SOFT_DEPTH && head && performance.now() - head.at > QUEUE_HEAD_MAX_AGE_MS)) {
-      // 参考链即将断裂：清空等待帧，等新关键帧重新同步
-      const dropped = this.waiting.length;
-      this.waiting = [];
-      this.hasKey = false;
+      // Resume at the newest recent keyframe already in the queue, if any.
+      // Older in-flight frames remain before it in worker decode order.
+      const now = performance.now();
+      let keyIndex = -1;
+      for (let i = this.waiting.length - 1; i > 0; i--) {
+        if (this.waiting[i].frame.keyframe && now - this.waiting[i].at <= RECOVERY_KEYFRAME_MAX_AGE_MS) {
+          keyIndex = i;
+          break;
+        }
+      }
+      const dropped = keyIndex >= 0 ? keyIndex : this.waiting.length;
+      this.waiting = keyIndex >= 0 ? this.waiting.slice(keyIndex) : [];
+      this.hasKey = keyIndex >= 0;
       this.dropReasons.queueOverflow += dropped;
       this.statsData.dropped += dropped;
     }
     while (this.waiting.length > 0 && kernel.inFlight < MAX_INFLIGHT_DECODES) {
       const next = this.waiting.shift()!;
-      kernel.decode(next.frame.data, next.frame.seq);
+      kernel.decode(next.frame.data, next.frame.seq, next.frame.pts90k);
     }
     this.peakQueueLen = Math.max(this.peakQueueLen, kernel.inFlight + this.waiting.length);
   }
@@ -174,9 +203,11 @@ export class WasmPipeline implements Pipeline {
         this.dispatch();
         return;
       case 'frame': {
-        // 内核输出即显示序（见文件头注释）：解码完成直接渲染
+        // The kernel returns display-order pictures with their own PTS when available.
         if (!this.suspended && this.renderer) {
-          this.drawFrame(ev.yuv, ev.width, ev.height);
+          if (this.presenter && ev.pts90k !== undefined) this.presenter.push({ yuv: ev.yuv, width: ev.width, height: ev.height }, ev.pts90k);
+          else if (this.pacedPresenter && ev.pts90k !== undefined) this.pacedPresenter.push([{ pts: ev.pts90k, item: { yuv: ev.yuv, width: ev.width, height: ev.height } }]);
+          else { this.presenter?.untimed(); this.pacedPresenter?.clear(); this.drawFrame(ev.yuv, ev.width, ev.height); }
         } else {
           // 缓冲寄回 worker 复用（挂起未渲染的帧也回收），消除逐帧大分配的 GC 停顿
           this.kernel?.recycle(ev.yuv);
@@ -224,6 +255,8 @@ export class WasmPipeline implements Pipeline {
 
   suspend(): void {
     this.suspended = true;
+    this.presenter?.clear();
+    this.pacedPresenter?.clear();
     this.drawTiming.pause();
   }
 
@@ -233,8 +266,9 @@ export class WasmPipeline implements Pipeline {
 
   stats(): PipelineStats {
     const timings = this.kernel?.timings;
-    return { ...this.statsData, drawTiming: this.drawTiming.snapshot(performance.now()), decodeErrors: this.decodeErrors, wasmDrops: { ...this.dropReasons }, wasmPerf: {
+    return { ...this.statsData, ...(this.presenter ? { avSync: this.presenter.snapshot() } : {}), ...(this.pacedPresenter ? { wasmPresentation: this.pacedPresenter.diagnostics } : {}), drawTiming: this.drawTiming.snapshot(performance.now()), decodeErrors: this.decodeErrors, wasmDrops: { ...this.dropReasons }, wasmPerf: {
       decodeMs: timings?.decodeMs ?? null, roundTripMs: timings?.roundTripMs ?? null,
+      recentDecodeMs: timings?.recentDecodeMs ?? null, recentDecodeP95Ms: timings?.recentDecodeP95Ms ?? null, threads: timings?.threads ?? null,
       renderMs: this.renderSamples ? this.renderTotalMs / this.renderSamples : null,
       queue: (this.kernel?.inFlight ?? 0) + this.waiting.length,
       peakQueue: Math.max(timings?.peakQueue ?? 0, this.peakQueueLen),
@@ -247,6 +281,10 @@ export class WasmPipeline implements Pipeline {
   }
 
   destroy(): void {
+    this.presenter?.clear();
+    this.presenter = null;
+    this.pacedPresenter?.clear();
+    this.pacedPresenter = null;
     this.kernel?.destroy();
     this.kernel = null;
     this.renderer?.destroy();

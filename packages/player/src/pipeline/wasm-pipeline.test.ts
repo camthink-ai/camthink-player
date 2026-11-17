@@ -7,7 +7,7 @@ function setup() {
   const pipeline = new WasmPipeline({} as PipelineContext);
   const kernel = {
     inFlight: 0,
-    decode: vi.fn(() => { kernel.inFlight += 1; }),
+    decode: vi.fn((_data: Uint8Array, _seq: number, _pts?: number) => { kernel.inFlight += 1; }),
     recycle: vi.fn(),
     timings: { completed: 0, decodeMs: null, roundTripMs: null, peakQueue: 0 },
   };
@@ -77,5 +77,20 @@ describe('WASM backpressure (credit-based dispatch)', () => {
     pipeline.submit(frame(true, 13));
     expect(kernel.decode).toHaveBeenCalledTimes(4); // f0,f1,f2 + 新关键帧
     expect(pipeline.stats().dropped).toBe(10);
+  });
+
+  it('recovers from overload at a recent queued keyframe without waiting for another GOP', () => {
+    const { pipeline, kernel, frame, ageQueue, ack } = setup();
+    pipeline.submit(frame(true, 0));
+    pipeline.submit(frame(false, 1));
+    pipeline.submit(frame(false, 2));
+    for (let i = 3; i <= 10; i++) pipeline.submit(frame(false, i));
+    ageQueue(1600);
+    pipeline.submit(frame(true, 11));
+    pipeline.submit(frame(false, 12));
+    expect(pipeline.stats().wasmDrops).toMatchObject({ queueOverflow: 8, waitingForKeyframe: 0 });
+    ack();
+    ack();
+    expect(kernel.decode.mock.calls.map(call => call[1])).toEqual([0, 1, 2, 11, 12]);
   });
 });

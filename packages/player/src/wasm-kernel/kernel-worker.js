@@ -4,7 +4,7 @@
  * 内核 ABI（当前随包分发的自建 FFmpeg 7.1 内核；构建管线见 docs/WASM-KERNEL.md）：
  *   FFMpegContextCreate(width, height, codetype 0=h264/3=h265)
  *   Decode(handle, ptr, size) → 同步触发全局
- *     thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC)   新内核：平面指针+stride
+ *     thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC, pts90k)   平面指针、stride 与输出画面 PTS
  *     thread_callback(dataPtr, w, h)                              旧内核：已打包连续 YUV
  *   FFMpegSetThreads(n)（仅 decoder-mt）→ Create 前 slice threading 线程数
  *   FFMpegContextDestroy(handle) / av_malloc / av_free
@@ -19,7 +19,7 @@
 /* eslint-disable no-undef */
 
 // 资产版本（与 kernel-client.ts 的 KERNEL_VERSION 保持同步，升级时防旧缓存）
-var ASSET_VER = '1.2.0';
+var ASSET_VER = '1.3.0';
 
 /* pthread 委派：decoder-mt 胶水以 new Worker(<本脚本URL>, {name:'em-pthread'})
  * 再入本文件充当 pthread 池 worker——此时只加载同一份胶水，由胶水的
@@ -83,7 +83,7 @@ self.kernel_frame_out = function () {
     merged.set(HEAPU8.subarray(arguments[0] + yLen, arguments[0] + yLen + uvLen), yLen);
     merged.set(HEAPU8.subarray(arguments[0] + yLen + uvLen, arguments[0] + yLen + uvLen * 2), yLen + uvLen);
   }
-  frameCallback(merged, width, height, pendingSeq);
+  frameCallback(merged, width, height, pendingSeq, arguments.length >= 8 ? arguments[7] : -1);
 };
 
 /** 取一个输出缓冲：优先从回收池取同尺寸的，否则新分配。 */
@@ -111,6 +111,7 @@ function ensureApi() {
     create: m.cwrap('FFMpegContextCreate', 'number', ['number', 'number', 'number']),
     destroy: m.cwrap('FFMpegContextDestroy', 'number', ['number']),
     decode: m.cwrap('Decode', 'number', ['number', 'number', 'number']),
+    decodeTimed: typeof m._DecodeTimed === 'function' ? m.cwrap('DecodeTimed', 'number', ['number', 'number', 'number', 'number']) : null,
     malloc: m._av_malloc,
     free: m._av_free,
   };
@@ -127,9 +128,9 @@ self.onmessage = function (e) {
   switch (msg.cmd) {
     case 'load': {
       baseUrl = msg.baseUrl || '';
-      frameCallback = function (yuv, width, height, seq) {
+      frameCallback = function (yuv, width, height, seq, pts) {
         post(
-          { ev: 'frame', seq: seq, width: width, height: height, yuv: yuv.buffer },
+          { ev: 'frame', seq: seq, width: width, height: height, yuv: yuv.buffer, pts90k: pts >= 0 ? pts : undefined },
           [yuv.buffer]
         );
       };
@@ -281,7 +282,7 @@ function handleReady(msg) {
         }
         self.HEAPU8.set(framed, ptr);
         try {
-          ret = api.decode(handle, ptr, framed.length);
+          ret = api.decodeTimed ? api.decodeTimed(handle, ptr, framed.length, typeof msg.pts90k === 'number' ? msg.pts90k : -1) : api.decode(handle, ptr, framed.length);
         } catch (ex) {
           // 线程栈溢出等 wasm 异常在此捕获（worker 间 ErrorEvent 不携带堆栈）
           console.error('DECODE_THROW', String((ex && ex.stack) || ex).slice(0, 1800));

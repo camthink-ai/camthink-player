@@ -26,7 +26,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT || 18080);
 const DUMPS = path.join(PACKAGE_ROOT, 'dumps');
-const PLAYER_ROOT = path.resolve(process.env.CK_PLAYER_ROOT || path.join(PACKAGE_ROOT, '..', '..', '..', 'packages', 'player'));
+const PLAYER_ROOT = path.resolve(process.env.CT_PLAYER_ROOT || path.join(PACKAGE_ROOT, '..', '..', '..', 'packages', 'player'));
 const PLAYER_DIST = path.join(PLAYER_ROOT, 'dist');
 
 // ---- HTTP 静态服务 ----

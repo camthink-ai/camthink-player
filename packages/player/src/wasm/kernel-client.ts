@@ -8,12 +8,12 @@ import { createLogger } from '../shared/log';
 const log = createLogger('wasm');
 
 /** 资产版本（与 kernel-worker.js 的 ASSET_VER 同步；升级即破缓存） */
-const KERNEL_VERSION = '1.2.0';
+const KERNEL_VERSION = '1.3.0';
 
 export type KernelEvent =
   | { ev: 'loaded' }
   | { ev: 'configured'; codec: VideoCodec; threads?: number }
-  | { ev: 'frame'; seq: number; width: number; height: number; yuv: ArrayBuffer }
+  | { ev: 'frame'; seq: number; width: number; height: number; yuv: ArrayBuffer; pts90k?: number }
   | { ev: 'decode-done'; seq: number; decodeMs?: number }
   | { ev: 'decode-error'; seq: number; ret: number }
   | { ev: 'error'; code: string; detail?: unknown }
@@ -53,6 +53,8 @@ export class WasmKernelClient {
   private completed = 0;
   private decodeTotalMs = 0;
   private roundTripTotalMs = 0;
+  private readonly recentDecodeMs: number[] = [];
+  private actualThreads: number | null = null;
   private peakOutstanding = 0;
   private loadFailed = false;
   /** 最近一次 configure 请求的线程数（0=单线程） */
@@ -74,8 +76,12 @@ export class WasmKernelClient {
   }
 
   get timings() {
+    const sorted = [...this.recentDecodeMs].sort((a, b) => a - b);
     return { completed: this.completed, decodeMs: this.completed ? this.decodeTotalMs / this.completed : null,
-      roundTripMs: this.completed ? this.roundTripTotalMs / this.completed : null, peakQueue: this.peakOutstanding };
+      roundTripMs: this.completed ? this.roundTripTotalMs / this.completed : null, peakQueue: this.peakOutstanding,
+      recentDecodeMs: sorted.length ? sorted.reduce((sum, value) => sum + value, 0) / sorted.length : null,
+      recentDecodeP95Ms: sorted.length ? sorted[Math.ceil(sorted.length * 0.95) - 1] : null,
+      threads: this.actualThreads };
   }
 
   private ensureWorker(): Worker | null {
@@ -89,12 +95,15 @@ export class WasmKernelClient {
       worker.onmessage = (e: MessageEvent<KernelEvent>) => {
         const msg = e.data;
         if (!msg) return;
+        if (msg.ev === 'configured') this.actualThreads = msg.threads ?? 0;
         if (msg.ev === 'decode-done') {
           this.outstanding = Math.max(0, this.outstanding - 1);
           const started = this.sentAt.get(msg.seq);
           if (started !== undefined && msg.decodeMs !== undefined) {
             this.completed++;
             this.decodeTotalMs += msg.decodeMs;
+            this.recentDecodeMs.push(msg.decodeMs);
+            if (this.recentDecodeMs.length > 60) this.recentDecodeMs.shift();
             this.roundTripTotalMs += performance.now() - started;
           }
           this.sentAt.delete(msg.seq);
@@ -133,13 +142,13 @@ export class WasmKernelClient {
   }
 
   /** data 为规范 AnnexB 访问单元（会被 transfer，调用方不得复用）。 */
-  decode(data: Uint8Array, seq: number): void {
+  decode(data: Uint8Array, seq: number, pts90k?: number): void {
     const worker = this.worker;
     if (!worker) return;
     this.outstanding += 1;
     this.sentAt.set(seq, performance.now());
     this.peakOutstanding = Math.max(this.peakOutstanding, this.outstanding);
-    worker.postMessage({ cmd: 'decode', data: data.buffer, seq }, [data.buffer]);
+    worker.postMessage({ cmd: 'decode', data: data.buffer, seq, pts90k }, [data.buffer]);
   }
 
   /**

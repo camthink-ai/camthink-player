@@ -9,8 +9,8 @@ import type {
   VideoCodec,
 } from '../shared/types';
 import type { CapabilityProfile } from '../shared/capability';
-import type { CKErrorCode, CKError } from '../shared/errors';
-import { ckError } from '../shared/errors';
+import type { CTErrorCode, CTError } from '../shared/errors';
+import { ctError } from '../shared/errors';
 import type { FallbackLevel } from '../shared/events';
 
 export type FsmStateName =
@@ -24,7 +24,7 @@ export type FsmStateName =
 export type FsmInput =
   | { type: 'start'; codec: VideoCodec; capability: CapabilityProfile; policy: FallbackPolicy }
   | { type: 'ready' }
-  | { type: 'fatal'; code: CKErrorCode }
+  | { type: 'fatal'; code: CTErrorCode }
   | { type: 'codec-mismatch' }
   | { type: 'stream-arrived'; codec: VideoCodec }
   | { type: 'stream-declined' }
@@ -34,7 +34,7 @@ export type FsmAction =
   | { type: 'use-tech'; tech: TechKind }
   | { type: 'restart-tech'; tech: TechKind }
   | { type: 'request-stream'; codec: VideoCodec }
-  | { type: 'terminal'; error: CKError };
+  | { type: 'terminal'; error: CTError };
 
 export interface FallbackTransition {
   from: TechKind | null;
@@ -84,7 +84,7 @@ export class FallbackMachine {
   private restarts = 0;
   /** 码流级降级只请求一次：declined 后不得重复请求（否则与宿主死循环） */
   private streamFallbackTried = false;
-  private streamFallbackCause: CKErrorCode = 'CODEC_MISMATCH';
+  private streamFallbackCause: CTErrorCode = 'CODEC_MISMATCH';
 
   get currentTech(): TechKind | null {
     return this.techIndex >= 0 ? this.techChain[this.techIndex] ?? null : null;
@@ -128,7 +128,7 @@ export class FallbackMachine {
         actions: [
           {
             type: 'terminal',
-            error: ckError('CODEC_UNSUPPORTED', {
+            error: ctError('CODEC_UNSUPPORTED', {
               detail: { codec: input.codec, platform: input.capability.platform },
               recovery: 'no tech in fallback chain can decode this codec',
             }),
@@ -158,7 +158,7 @@ export class FallbackMachine {
     return { actions: [] };
   }
 
-  private onFatal(code: CKErrorCode, _input?: FsmInput): FsmOutput {
+  private onFatal(code: CTErrorCode, _input?: FsmInput): FsmOutput {
     if (this.state === 'idle' || this.state === 'terminal' || this.state === 'waiting-stream') {
       return { actions: [] };
     }
@@ -177,7 +177,7 @@ export class FallbackMachine {
   }
 
   /** 技术链耗尽：h265 → 码流级（请求宿主切 h264，仅一次）；其后清晰度级/终止。 */
-  private degradeBeyondTechs(code: CKErrorCode, prevTech: TechKind | null): FsmOutput {
+  private degradeBeyondTechs(code: CTErrorCode, prevTech: TechKind | null): FsmOutput {
     if (this.codec === 'h265' && this.policy?.allowStreamFallback && !this.streamFallbackTried) {
       this.streamFallbackTried = true;
       this.streamFallbackCause = code;
@@ -199,7 +199,7 @@ export class FallbackMachine {
     }
     this.state = 'terminal';
     return {
-      actions: [{ type: 'terminal', error: ckError(code, { detail: { codec: this.codec } }) }],
+      actions: [{ type: 'terminal', error: ctError(code, { detail: { codec: this.codec } }) }],
     };
   }
 
@@ -221,7 +221,7 @@ export class FallbackMachine {
       this.state = 'terminal';
       return {
         actions: [
-          { type: 'terminal', error: ckError('CODEC_UNSUPPORTED', { detail: { codec } }) },
+          { type: 'terminal', error: ctError('CODEC_UNSUPPORTED', { detail: { codec } }) },
         ],
       };
     }

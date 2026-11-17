@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CKPlayer } from './player';
+import { CTPlayer } from './player';
 import type { CapabilityProfile } from '../shared/capability';
 import type { EncodedFrame } from '../shared/types';
 import type { Pipeline } from '../pipeline/types';
@@ -13,7 +13,7 @@ const capability: CapabilityProfile = {
 
 describe('initial stream frame', () => {
   it('reports input and dropped counts from the same current pipeline', () => {
-    const player = new CKPlayer();
+    const player = new CTPlayer();
     const internal = player as unknown as { pipeline: Pipeline | null };
     expect(player.getStats().pipelineFramesIn).toBeUndefined();
     internal.pipeline = { stats: () => ({ framesIn: 100, framesOut: 90, dropped: 10 }), latencyInfo: () => ({ latencyMs: null, bufferedMs: null }) } as unknown as Pipeline;
@@ -22,7 +22,7 @@ describe('initial stream frame', () => {
     expect(player.getStats()).toMatchObject({ pipelineFramesIn: 5, droppedFrames: 0 });
   });
   it('delivers the initial keyframe to the newly selected decoder', () => {
-    const player = new CKPlayer();
+    const player = new CTPlayer();
     const internal = player as unknown as {
       playing: boolean;
       capability: CapabilityProfile;
@@ -42,7 +42,7 @@ describe('initial stream frame', () => {
   });
 
   it('automatically falls back from unsupported HEVC WebCodecs to WASM and preserves parameter sets', () => {
-    const player = new CKPlayer();
+    const player = new CTPlayer();
     const internal = player as unknown as {
       playing: boolean; capability: CapabilityProfile; pipeline: Pipeline | null;
       createPipeline: (tech: string) => void; onFrame: (frame: EncodedFrame) => void;

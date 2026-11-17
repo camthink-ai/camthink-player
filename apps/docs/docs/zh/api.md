@@ -1,17 +1,17 @@
 # API 与事件
 
-## 库版本
+## 播放器版本
 
-从 `player` 导入 `VERSION` 可读取当前播放器库的版本字符串；其值与包的 `package.json` 一致，与 WASM 内核资产版本独立。
+从 `@camthink/player` 导入 `VERSION` 可读取播放器库的版本字符串；其值与包的 `package.json` 一致，与 WASM 内核资源版本独立。
 
 ```ts
-import { VERSION } from 'player';
+import { VERSION } from '@camthink/player';
 console.log(VERSION);
 ```
 
 ## 实例方法
 
-`createPlayer(options)` 返回 `CKPlayer`；也可以使用 `new CKPlayer(options)`。
+`createPlayer(options)` 返回 `CTPlayer`；也可以使用 `new CTPlayer(options)`。
 
 | 方法 | 说明 |
 | --- | --- |
@@ -33,16 +33,18 @@ console.log(VERSION);
 | 事件 | 内容 |
 | --- | --- |
 | `state` | `{ state, tech, detail? }`；状态包括 `idle`、`connecting`、`buffering`、`playing`、`paused`、`degraded`、`ended`、`error`。 |
-| `stats` | 每秒一次的 `CKStats`。 |
+| `stats` | 每秒一次的 `CTStats`。 |
 | `fallback` | `{ from, to, level, reason }`，记录技术、码流或质量降级。 |
 | `error` | `{ code, fatal, tech?, detail?, recovery? }`；`fatal: false` 表示错误已交由恢复流程处理。 |
 | `request-stream` | 请求宿主切换码流，包含目标 `codec`、`reason` 和 `current`。 |
 
-`CKStats` 包括 `state`、`tech`、`codec`、`fps`、`renderedFps`、`pps`、`bitrateKBps`、`bytes`、`latencyMs`、`bufferedMs`、`droppedFrames`、`fallbacks` 和 `reconnects`；管道存在时提供 `pipelineFramesIn`，WASM 可能额外提供 `wasmDrops`。`pipelineFramesIn` 和 `droppedFrames` 是当前管道的累计计数，管道重建时重置，不包含传输途中丢失的帧。`latencyMs` 是 MSE 缓冲末尾与播放位置的差，不是端到端延迟；非 MSE 为 `null`。`renderedFps` 在 MSE 管道为 `null`。
+`CTStats` 包括 `state`、`tech`、`codec`、`fps`、`renderedFps`、`pps`、`bitrateKBps`、`bytes`、`latencyMs`、`bufferedMs`、`droppedFrames`、`fallbacks` 和 `reconnects`；管道存在时提供 `pipelineFramesIn`，WASM 可能额外提供 `wasmDrops`。`pipelineFramesIn` 和 `droppedFrames` 是当前管道的累计计数，管道重建时重置，不包含传输途中丢失的帧。`latencyMs` 是 MSE 缓冲末尾与播放位置的差，不是端到端延迟；非 MSE 为 `null`。`renderedFps` 在 MSE 管道为 `null`。
 
 Canvas 管道还提供 `drawTiming`：距上次绘制调用的时间、最近 5 秒绘制间隔的 P95，以及超过 200ms 的已完成间隔数；暂停时不累计间隔。它不表示 GPU 完成或屏幕呈现时间，低帧率流可能自然超过阈值。WASM 管道提供 `decodeErrors`，表示解码错误次数，不等同于丢帧数。这些统计在管道重建时重置。
 
 WASM 管道还可能提供 `wasmPerf`：`decodeMs`、`roundTripMs` 和 `renderMs` 为累计平均耗时（毫秒），`queue` 和 `peakQueue` 是当前及峰值待处理数量，`samples` 是计入解码耗时的样本数，`initMs` 是初始化耗时；暂无数据时对应耗时为 `null`。这些数据随管道重建重置。
+
+`wasmPerf.recentDecodeMs` 和 `recentDecodeP95Ms` 分别为最近 60 个已完成解码请求的平均耗时和 P95；`threads` 是实际配置的线程数（`0` 表示单线程）。`wasmDrops.presentation` 统计呈现调度丢弃的画面；可用时，`wasmPresentation` 提供待呈现画面数、距下一帧的时间和时间轴重置次数。呈现队列超限时会丢弃旧画面并将时间轴重新对齐到最新画面，避免持续等待。这些计数与解码队列积压及等待关键帧分别统计。
 
 ## 处理码流降级
 

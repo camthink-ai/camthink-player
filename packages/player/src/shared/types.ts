@@ -48,7 +48,7 @@ export type PlayerState =
   | 'ended'
   | 'error';
 
-export interface CKStats {
+export interface CTStats {
   state: PlayerState;
   tech: TechKind | null;
   codec: VideoCodec | null;
@@ -74,10 +74,14 @@ export interface CKStats {
   drawTiming?: { currentGapMs: number | null; p95GapMs: number | null; stalls: number };
   /** Decode errors reported by the current WASM pipeline; not equivalent to dropped frames. */
   decodeErrors?: number;
+  /** Audio/video synchronization state for the timestamped WASM path. */
+  avSync?: { status: 'waiting' | 'active' | 'unavailable'; driftMs: number | null; dropped: number; queued: number };
   /** WASM drop counts by reason; unavailable for other pipelines. */
-  wasmDrops?: { beforeConfiguration: number; waitingForKeyframe: number; queueOverflow: number; suspended: number };
+  wasmDrops?: { beforeConfiguration: number; waitingForKeyframe: number; queueOverflow: number; suspended: number; presentation?: number };
+  /** Timestamped WASM presentation queue state for diagnosing stalls. */
+  wasmPresentation?: { queued: number; nextInMs: number | null; resets: number };
   /** WASM timings are cumulative per-session averages in milliseconds. */
-  wasmPerf?: { decodeMs: number | null; roundTripMs: number | null; renderMs: number | null; queue: number; peakQueue: number; samples: number; initMs: number | null };
+  wasmPerf?: { decodeMs: number | null; roundTripMs: number | null; renderMs: number | null; queue: number; peakQueue: number; samples: number; initMs: number | null; recentDecodeMs?: number | null; recentDecodeP95Ms?: number | null; threads?: number | null };
   /** Number of technology fallback transitions. */
   fallbacks: number;
   /** Number of reconnects. */
@@ -165,7 +169,7 @@ export type LatencyPresetName = 'raw' | 'ultra' | 'balanced' | 'stable';
 
 export type PlayMode = 'live' | 'playback';
 
-export interface CKSource {
+export interface CTSource {
   transport: {
     type: 'ws';
     url: string;
@@ -188,7 +192,9 @@ export interface CKSource {
     url: string;
     sampleRate?: number;
     channels?: number;
-    /** A/V sync adjusts video to audio buffer depth; enabled by default with a 150 ms threshold. */
+    /** Parse a complete PCM message and return its first sample's 90 kHz PTS on the video's clock. */
+    parsePacket?: (message: Uint8Array) => { pcm: Uint8Array; pts90k: number } | null;
+    /** Timestamped WASM sync is enabled when parsePacket is provided; false disables sync. */
     sync?: { maxDriftMs?: number } | false;
   };
 }
@@ -204,7 +210,7 @@ export interface FallbackPolicy {
   maxInternalRestarts: number;
 }
 
-export interface CKPlayerOptions {
+export interface CTPlayerOptions {
   latency?: LatencyPresetName;
   fallback?: Partial<FallbackPolicy>;
   /** WASM kernel configuration. Values above one thread require cross-origin isolation. */

@@ -1,4 +1,4 @@
-# player
+# @camthink/player
 
 A headless, framework-independent H.264/H.265 browser player with WebCodecs, MSE and WASM decoding and pluggable stream adapters. Verify support for your streams in the target browsers and devices.
 
@@ -7,7 +7,7 @@ A headless, framework-independent H.264/H.265 browser player with WebCodecs, MSE
 In a project with a module bundler:
 
 ```ts
-import { createPlayer } from 'player';
+import { createPlayer } from '@camthink/player';
 
 const player = createPlayer({ latency: 'balanced' }).attach('#player');
 player.on('stats', (stats) => console.log(stats.fps));
@@ -19,14 +19,14 @@ await player.play({
 player.destroy();
 ```
 
-Provide a container with `id="player"`. The adapter defaults to `auto`; select `annexb` or `avcc` explicitly when the format is known. Device-specific protocols can use a custom adapter factory. React and Vue integrations are available via `player/react` and `player/vue`.
+Provide a container with `id="player"`. The adapter defaults to `auto`; select `annexb` or `avcc` explicitly when the format is known. Device-specific protocols can use a custom adapter factory. React and Vue integrations are available via `@camthink/player/react` and `@camthink/player/vue`.
 
 ## Versioning
 
 The library version is defined by `version` in this directory's `package.json` and is available at runtime:
 
 ```ts
-import { VERSION } from 'player';
+import { VERSION } from '@camthink/player';
 console.log(VERSION); // For example: 0.1.0
 ```
 

@@ -4,7 +4,7 @@
 
 需要浏览器支持 WebSocket 和对应的解码技术；实际 H.264/H.265 支持取决于设备、浏览器和码流。播放地址必须提供库支持的二进制视频流，普通网页或任意视频文件 URL 不能直接作为 WebSocket 源。
 
-当前 `packages/player/package.json` 的包名为 `player`，且设置了 `private: true`。在本仓库根目录执行：
+当前 `packages/player/package.json` 的包名为 `@camthink/player`，且设置了 `private: true`。在本仓库根目录执行：
 
 ```bash
 pnpm install
@@ -12,9 +12,9 @@ pnpm build
 pnpm dev:playground
 ```
 
-启动后访问 [Playground 工作台](http://127.0.0.1:5173/)，可以在本地调试播放。首页的“体验播放器”同样指向本机地址，仅在本机工作台启动后可用；若部署文档供其他用户访问，需要将该链接改为实际部署的工作台地址。
+启动后访问 [Playground 工作台](http://127.0.0.1:5173/)，可以在本地调试播放。顶部导航栏的“Playground”指向当前局域网工作台地址，需先启动允许内网访问的工作台；网络地址变更或部署文档时，应更新该链接。
 
-在同一 pnpm 工作区的应用中，可在应用的 `package.json` 加入 `"player": "workspace:*"`，然后在根目录运行 `pnpm install`。React/Vue 集成还需应用提供对应框架。包尚未公开发布，不要直接假定可从 npm 安装。仓库要求 Node.js 22.18+ 和 pnpm 10.12.1。
+在同一 pnpm 工作区的应用中，可在应用的 `package.json` 加入 `"@camthink/player": "workspace:*"`，然后在根目录运行 `pnpm install`。React/Vue 集成还需应用提供对应框架。包尚未公开发布，不要直接假定可从 npm 安装。仓库要求 Node.js 22.18+ 和 pnpm 10.12.1。
 
 ## 播放视频
 
@@ -25,7 +25,7 @@ pnpm dev:playground
 ```
 
 ```ts
-import { createPlayer } from 'player';
+import { createPlayer } from '@camthink/player';
 
 const player = createPlayer({ latency: 'balanced' }).attach('#player');
 const offError = player.on('error', (error) => console.error(error.code, error.detail));

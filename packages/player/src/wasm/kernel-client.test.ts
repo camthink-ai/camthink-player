@@ -15,6 +15,7 @@ it('counts one completion per decode even when the worker reports an error first
   vi.stubGlobal('Worker', FakeWorker);
   const client = new WasmKernelClient({}, () => {});
   expect(client.configure('h265', 640, 360)).toBe(true);
+  instance!.onmessage!({ data: { ev: 'configured', codec: 'h265', threads: 2 } });
   client.decode(new Uint8Array([1]), 1);
   client.decode(new Uint8Array([2]), 2);
   instance!.onmessage!({ data: { ev: 'decode-error', seq: 1, ret: -1 } });
@@ -24,4 +25,7 @@ it('counts one completion per decode even when the worker reports an error first
   expect(client.timings.completed).toBe(1);
   expect(client.timings.decodeMs).toBe(2);
   expect(client.timings.peakQueue).toBe(2);
+  expect(client.timings.recentDecodeMs).toBe(2);
+  expect(client.timings.recentDecodeP95Ms).toBe(2);
+  expect(client.timings.threads).toBe(2);
 });

@@ -22,6 +22,8 @@ const player = createPlayer({
 | `wasm.kernelBaseUrl` | Decoder asset directory, ending in `/`; the WASM Worker still needs to be available at its module-relative path. |
 | `wasm.threads` | WASM decoder thread count. `0` selects single-threaded decoding; values above 1 require cross-origin isolation and multithreaded assets. When omitted, the player selects automatically in a supported isolated environment, otherwise it uses one thread. |
 
+For WASM video with valid output-picture PTS and no audio-clock synchronization, `ultra`, `balanced`, and `stable` pace presentation with 50, 100, and 200 ms of jitter buffering respectively. `raw` presents frames immediately. Frames without output PTS are also presented immediately. Timestamped audio synchronization, when enabled, takes precedence.
+
 ## Source and reconnects
 
 ```ts
@@ -57,6 +59,30 @@ adapter: { name: 'avcc', options: { headerBytes: 18 } }
 `headerBytes` defaults to 0 and accepts integers from 0 to 65536. The player skips that many bytes on each message before parsing. For AVCC with one access unit per message, optional `ptsOffset` reads a 4-byte big-endian, 90 kHz PTS within the header; for example `{ name: 'avcc', options: { headerBytes: 18, ptsOffset: 6 } }`. It also works with automatic AVCC detection. Use a custom adapter for variable-length headers or other protocols.
 
 For example, `adapter: { name: 'auto', options: { maxBytes: 8388608, maxMessages: 120 } }`. Auto detection buffers and replays messages and reports `PROTOCOL_PARSE_ERROR` on failure or limits. A custom adapter implements `SourceAdapter` with `name`, `push(chunk)` and `reset()` and is supplied by an async factory, e.g. `adapter: () => import('./my-adapter')`; the default export is an adapter **instance**. Custom adapters use the main-thread path.
+
+## Timestamped audio/video synchronization
+
+For live WASM playback, the host can provide a `parsePacket` function for timestamped mono S16LE PCM audio. It must return the PCM bytes and the **first sample's** unsigned 32-bit 90 kHz PTS. The video adapter must supply each access unit's PTS on the same clock and epoch. This example assumes a four-byte big-endian PTS at the beginning of each audio message; use the actual device protocol instead.
+
+```ts
+const player = createPlayer({ fallback: { techChain: ['wasm'] }, wasm: { threads: 0 } }).attach('#player');
+await player.play({
+  transport: { type: 'ws', url: 'wss://example.com/video' },
+  adapter: { name: 'avcc', options: { headerBytes: 18, ptsOffset: 6 } },
+  audio: {
+    url: 'wss://example.com/audio',
+    sampleRate: 48000,
+    parsePacket(message) {
+      if (message.byteLength < 4) return null;
+      const pts90k = new DataView(message.buffer, message.byteOffset, 4).getUint32(0, false);
+      return { pcm: message.subarray(4), pts90k };
+    },
+    sync: { maxDriftMs: 150 },
+  },
+});
+```
+
+The example video format assumes one complete AVCC access unit per message and a timestamp at header offset 6. Use a custom video adapter when the actual protocol differs. The WASM decoder propagates the output picture's PTS through B-frame reordering, and video presentation follows the estimated audio output clock. `sync: false` disables this scheduling. `getStats().avSync` reports `waiting`, `active`, or `unavailable`, estimated video-minus-audio drift, dropped late frames and queued frames. If the audio clock is unavailable for one second, or the apparent difference exceeds 10 seconds, video falls back to normal presentation. These checks cannot reliably detect different timestamp epochs; the host must supply timestamps from the same source clock. With no `parsePacket`, existing raw PCM playback continues without timestamp synchronization. MSE and WebCodecs do not yet use this audio clock.
 
 ## Deployment assets
 

@@ -1,9 +1,9 @@
 import { Icon } from '@iconify/react';
 import { icons } from '@/lib/icons';
-import type { CKStats } from '@/types';
+import type { CTStats } from '@/types';
 
 interface MetricsPanelProps {
-  stats: CKStats | null;
+  stats: CTStats | null;
 }
 
 export function MetricsPanel({ stats }: MetricsPanelProps) {
@@ -29,8 +29,10 @@ export function MetricsPanel({ stats }: MetricsPanelProps) {
     <div className="metric-grid">{metrics.map(([name, value, unit]) => <div className="metric" key={name}><span>{name}</span><div>{value ?? '—'} <small>{unit}</small></div></div>)}</div>
     {(stats?.wasmDrops || stats?.wasmPerf) && <details className="metrics-details">
       <summary>WASM 诊断</summary>
-      {stats.wasmDrops && <p>丢帧：等待关键帧 {stats.wasmDrops.waitingForKeyframe} · 队列积压 {stats.wasmDrops.queueOverflow} · 等待配置 {stats.wasmDrops.beforeConfiguration} · 暂停 {stats.wasmDrops.suspended}</p>}
+      {stats.wasmDrops && <p>丢帧：等待关键帧 {stats.wasmDrops.waitingForKeyframe} · 队列积压 {stats.wasmDrops.queueOverflow} · 呈现调度 {stats.wasmDrops.presentation ?? '—'} · 等待配置 {stats.wasmDrops.beforeConfiguration} · 暂停 {stats.wasmDrops.suspended}</p>}
       {stats.wasmPerf && <p>累计平均：内核 {stats.wasmPerf.decodeMs?.toFixed(1) ?? '—'} ms · 往返 {stats.wasmPerf.roundTripMs?.toFixed(1) ?? '—'} ms · 绘制调用 {stats.wasmPerf.renderMs?.toFixed(1) ?? '—'} ms<br />队列 {stats.wasmPerf.queue}（峰值 {stats.wasmPerf.peakQueue}）· 初始化 {stats.wasmPerf.initMs?.toFixed(0) ?? '—'} ms · 样本 {stats.wasmPerf.samples}</p>}
+      {stats.wasmPerf && <p>最近 60 个解码请求：平均 {stats.wasmPerf.recentDecodeMs?.toFixed(1) ?? '—'} ms · P95 {stats.wasmPerf.recentDecodeP95Ms?.toFixed(1) ?? '—'} ms · 实际线程 {stats.wasmPerf.threads == null ? '—' : stats.wasmPerf.threads > 1 ? stats.wasmPerf.threads : '单线程'}</p>}
+      {stats.wasmPresentation && <p>呈现队列 {stats.wasmPresentation.queued} · 下帧等待 {stats.wasmPresentation.nextInMs == null ? '—' : Math.max(0, Math.round(stats.wasmPresentation.nextInMs))} ms · 时间轴重置 {stats.wasmPresentation.resets}</p>}
     </details>}
     <details className="metrics-details">
       <summary>指标说明</summary>

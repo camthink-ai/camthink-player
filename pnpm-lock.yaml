@@ -77,6 +77,9 @@ importers:
         specifier: ^8.3.5
         version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)
     devDependencies:
+      '@camthink/player':
+        specifier: workspace:*
+        version: link:../../../packages/player
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
@@ -86,9 +89,6 @@ importers:
       '@types/react-dom':
         specifier: ^19.0.0
         version: 19.3.0(@types/react@19.3.0)
-      player:
-        specifier: workspace:*
-        version: link:../../../packages/player
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
