@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "rspress dev",
+    "dev": "rspress dev --host 127.0.0.1 --port 6173",
     "build": "rspress build",
     "preview": "rspress preview"
   },

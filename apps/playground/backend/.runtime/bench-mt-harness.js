@@ -1,8 +1,8 @@
 /** 页面内执行的基准函数（CDP Runtime.evaluate 注入，须自包含）。 */
 async () => {
   const W = 1920, H = 1080;
-  const BASE = '/node_modules/player/dist/wasm-kernel/';
-  const buf = new Uint8Array(await (await fetch('/h264slices.h264')).arrayBuffer());
+  const BASE = '/dist/wasm-kernel/';
+  const buf = new Uint8Array(await (await fetch('/bbb1080.265')).arrayBuffer());
   const aus = [];
   let cur = null, curVcl = false;
   for (let i = 0; i + 5 <= buf.length; i++) {
@@ -44,7 +44,7 @@ async () => {
         }
       }
       worker.postMessage({ cmd: 'load', baseUrl: BASE });
-      worker.postMessage({ cmd: 'configure', codec: 'h264', width: W, height: H, threads });
+      worker.postMessage({ cmd: 'configure', codec: 'h265', width: W, height: H, threads });
     });
   }
 
@@ -63,6 +63,7 @@ async () => {
     cores: navigator.hardwareConcurrency,
     aus: aus.length,
 
+    st: fmt(st),
     mt: fmt(mt),
   };
 }
