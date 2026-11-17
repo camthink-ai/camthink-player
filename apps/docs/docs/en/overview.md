@@ -1,6 +1,6 @@
 # Introduction
 
-Camthink Player is a browser video playback SDK for H.264 and H.265 streams. Its headless player library receives binary data over WebSocket, while your application provides the playback interface and interactions.
+Camthink Player SDK is a browser video playback SDK for H.264 and H.265 streams. Its headless player library receives binary data over WebSocket, while your application provides the playback interface and interactions.
 
 ## What it does
 

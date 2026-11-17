@@ -2,12 +2,12 @@
 pageType: home
 hero:
   badge: 浏览器视频播放 SDK
-  name: Camthink Player
+  name: Camthink Player SDK
   text: 让视频流接入更简单。
   tagline: 面向 H.264 / H.265 裸流的无界面播放器。连接你的 WebSocket 视频源，用熟悉的方式构建播放体验。
   image:
     src: /player-visual.svg
-    alt: Camthink Player 视频播放示意
+    alt: Camthink Player SDK 视频播放示意
   actions:
     - theme: brand
       text: 开始使用

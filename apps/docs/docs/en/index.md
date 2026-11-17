@@ -2,12 +2,12 @@
 pageType: home
 hero:
   badge: Browser video playback SDK
-  name: Camthink Player
+  name: Camthink Player SDK
   text: Video streams, made simpler.
   tagline: A headless player for H.264 and H.265 raw streams. Connect your WebSocket source and build a playback experience of your own.
   image:
     src: /player-visual.svg
-    alt: Camthink Player playback illustration
+    alt: Camthink Player SDK playback illustration
   actions:
     - theme: brand
       text: Get started

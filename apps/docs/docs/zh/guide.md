@@ -12,7 +12,7 @@ pnpm build
 pnpm dev:playground
 ```
 
-启动后访问 [Playground 工作台](http://127.0.0.1:5173/)，可以在本地调试播放。顶部导航栏的“Playground”指向当前局域网工作台地址，需先启动允许内网访问的工作台；网络地址变更或部署文档时，应更新该链接。
+启动后访问 [Playground 工作台](http://127.0.0.1:5173/)，可以在本地调试播放。
 
 在同一 pnpm 工作区的应用中，可在应用的 `package.json` 加入 `"@camthink/player": "workspace:*"`，然后在根目录运行 `pnpm install`。React/Vue 集成还需应用提供对应框架。包尚未公开发布，不要直接假定可从 npm 安装。仓库要求 Node.js 22.18+ 和 pnpm 10.12.1。
 

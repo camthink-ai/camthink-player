@@ -12,7 +12,7 @@ pnpm build
 pnpm dev:playground
 ```
 
-Once started, open the local [Playground](http://127.0.0.1:5173/) to test playback. The top navigation link points to the current LAN Playground address, which requires a Playground server listening on the network. Update the link if the network address changes or the documentation is deployed elsewhere.
+Once started, open the local [Playground](http://127.0.0.1:5173/) to test playback.
 
 To use it from another app in the same pnpm workspace, add `"@camthink/player": "workspace:*"` to the app's `package.json`, then run `pnpm install` at the root. React and Vue integrations also need the respective framework installed in the app. Do not assume the package is published on npm. The workspace requires Node.js 22.18+ and pnpm 10.12.1.
 
