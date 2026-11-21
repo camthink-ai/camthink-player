@@ -7,6 +7,7 @@
 import type { EncodedFrame } from '../shared/types';
 import type { Pipeline, PipelineContext, PipelineStats } from './types';
 import { MseSource } from './mse-source';
+import { VideoFrameCounter } from '../media/video-frame-counter';
 import { H264Muxer } from '../media/fmp4/h264-muxer';
 import { HevcMuxer, createHevcInitSegment } from '../media/fmp4/hevc-muxer';
 import { MediaClock } from '../media/clock';
@@ -44,20 +45,36 @@ export class MsePipeline implements Pipeline {
   readonly tech = 'mse';
 
   private source: MseSource | null = null;
+
+  private frameCounter: VideoFrameCounter | null = null;
+
   private muxer: H264Muxer | HevcMuxer | null = null;
+
   private clock = new MediaClock();
+
   private codec: EncodedFrame['codec'] | null = null;
+
   private sps: Uint8Array | null = null;
+
   private pps: Uint8Array | null = null;
+
   private vps: Uint8Array | null = null;
+
   private initialized = false;
+
   private gotKeyframe = false;
+
   private lastFps = 30;
+
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
+
   private recoveryTimer: ReturnType<typeof setTimeout> | null = null;
+
   private recoveryTimes: number[] = [];
 
-  constructor(private readonly ctx: PipelineContext) {}
+  private readonly ctx: PipelineContext;
+
+  constructor(ctx: PipelineContext) { this.ctx = ctx; }
 
   init(): void {
     const video = this.ctx.render.getVideo();
@@ -66,6 +83,7 @@ export class MsePipeline implements Pipeline {
       return;
     }
     this.ctx.render.useSurface('video');
+    this.frameCounter = new VideoFrameCounter(video);
     this.source = new MseSource(
       video,
       this.ctx.latency,
@@ -82,7 +100,7 @@ export class MsePipeline implements Pipeline {
 
   submit(frame: EncodedFrame): void {
     this.statsData.framesIn += 1;
-    const source = this.source;
+    const { source } = this;
     if (!source) return;
     if (this.recoveryTimer !== null) { this.statsData.dropped += 1; return; }
     if (!validFrameHeaders(frame)) {
@@ -98,16 +116,14 @@ export class MsePipeline implements Pipeline {
     let newSps: Uint8Array | null = null;
     for (let i = 0; i < frame.nalus.length; i++) {
       const n = frame.nalus[i];
-      const type = n.type;
+      const { type } = n;
       const payload = frame.data.subarray(n.offset + 4, n.offset + n.size);
       if (this.codec === 'h264') {
         if (type === 7 && !newSps) newSps = payload;
         else if (type === 8 && !this.pps) this.pps = payload;
-      } else {
-        if (type === 32 && !this.vps) this.vps = payload;
+      } else if (type === 32 && !this.vps) this.vps = payload;
         else if (type === 33 && !newSps) newSps = payload;
         else if (type === 34 && !this.pps) this.pps = payload;
-      }
     }
 
     // SPS 内容变化（分辨率/编码参数变更）→ 整链路重建
@@ -160,9 +176,7 @@ export class MsePipeline implements Pipeline {
 
     // 媒体片段
     if (this.recoveryTimer !== null) return;
-    const hasVcl = frame.nalus.some((n) =>
-      this.codec === 'h264' ? isH264Vcl(n.type) : isHevcVcl(n.type)
-    );
+    const hasVcl = frame.nalus.some((n) => (this.codec === 'h264' ? isH264Vcl(n.type) : isHevcVcl(n.type)));
     if (!this.initialized || !this.muxer || !hasVcl) return;
 
     if (!this.gotKeyframe) {
@@ -179,8 +193,7 @@ export class MsePipeline implements Pipeline {
       this.lastFps = timing.fps;
     }
     // 样本过滤：h264 去 SPS/PPS/SEI/AUD；h265 仅 VCL
-    const filter =
-      this.codec === 'h264'
+    const filter =      this.codec === 'h264'
         ? (t: number) => t !== 7 && t !== 8 && t !== 6 && t !== 9
         : (t: number) => isHevcVcl(t);
     const sample = frameToAvcc(frame, filter);
@@ -199,7 +212,7 @@ export class MsePipeline implements Pipeline {
   }
 
   stats(): PipelineStats {
-    return { ...this.statsData };
+    return { ...this.statsData, renderedFrames: this.frameCounter?.count() ?? null };
   }
 
   latencyInfo(): { latencyMs: number | null; bufferedMs: number | null } {
@@ -246,6 +259,8 @@ export class MsePipeline implements Pipeline {
   }
 
   destroy(): void {
+    this.frameCounter?.destroy();
+    this.frameCounter = null;
     if (this.recoveryTimer !== null) clearTimeout(this.recoveryTimer);
     this.recoveryTimer = null;
     this.source?.destroy();

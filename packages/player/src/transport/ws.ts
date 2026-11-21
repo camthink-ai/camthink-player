@@ -28,10 +28,17 @@ export interface WsTransportOptions {
 
 export class WsTransport {
   private worker: Worker | null = null;
+
   private driver: WsDriver | null = null;
+
+  private workerTimer: ReturnType<typeof setTimeout> | null = null;
+
   private statusHandlers = new Set<StatusHandler>();
+
   private frameHandlers = new Set<FrameHandler>();
+
   private stats = { bytes: 0, messages: 0 };
+
   private destroyed = false;
 
   onFrame(cb: FrameHandler): Unsubscribe {
@@ -49,21 +56,22 @@ export class WsTransport {
   }
 
   /** 解析 AdapterRef → 内置描述符（可 Worker 化）或自定义工厂。 */
-  private resolveAdapter(ref: AdapterRef): { descriptor: AdapterDescriptorLike } | { factory: () => Promise<SourceAdapter> } {
+  private static resolveAdapter(ref: AdapterRef): { descriptor: AdapterDescriptorLike } | { factory: () => Promise<SourceAdapter> } {
     if (typeof ref === 'string') return { descriptor: { name: ref, options: undefined } };
-    if (typeof ref === 'function') return { factory: async () => {
+    if (typeof ref === 'function') {
+ return { factory: async () => {
       const mod = await ref();
       return 'default' in mod ? mod.default : mod;
     } };
+}
     return { descriptor: { name: ref.name, options: ref.options } };
   }
 
   open(url: string, ref: AdapterRef = 'auto', opts: WsTransportOptions = {}): void {
     if (this.destroyed) return;
-    const resolved = this.resolveAdapter(ref);
+    const resolved = WsTransport.resolveAdapter(ref);
     const descriptor = 'descriptor' in resolved ? resolved.descriptor : null;
-    const canWorker =
-      descriptor !== null && isBuiltinAdapter(descriptor.name) && typeof Worker !== 'undefined';
+    const canWorker =      descriptor !== null && isBuiltinAdapter(descriptor.name) && typeof Worker !== 'undefined';
 
     if (canWorker && descriptor) {
       try {
@@ -73,7 +81,7 @@ export class WsTransport {
         log.warn('worker spawn failed, fallback to main thread', err);
       }
     }
-    void this.startMain(url, resolved, opts);
+    this.startMain(url, resolved, opts);
   }
 
   private emitStatus(s: TransportStatus): void {
@@ -87,11 +95,27 @@ export class WsTransport {
   private startWorker(url: string, descriptor: AdapterDescriptorLike, opts: WsTransportOptions): void {
     const worker = new Worker(new URL('./ws-worker.js', import.meta.url), { type: 'module' });
     this.worker = worker;
+    const fallback = () => {
+      if (this.worker !== worker || this.destroyed) return;
+      this.stopWorker();
+      this.startMain(url, { descriptor }, opts);
+    };
+    // Some browsers can create a module worker without ever completing its
+    // module load or WebSocket handshake. Retry once on the main thread.
+    this.workerTimer = setTimeout(fallback, 10000);
     worker.onmessage = (e: MessageEvent<WorkerEvent>) => {
+      if (this.worker !== worker) return;
       const msg = e.data;
       if (!msg) return;
       if (msg.ev === 'status') {
-        // Worker 存活期间发生未捕获异常（onerror）时转主线程兜底
+        if (msg.status.status === 'open') {
+          if (this.workerTimer !== null) clearTimeout(this.workerTimer);
+          this.workerTimer = null;
+        }
+        if (msg.status.status === 'error' && this.workerTimer !== null) {
+          fallback();
+          return;
+        }
         this.emitStatus(msg.status);
       } else if (msg.ev === 'frame') {
         this.emitFrame(msg.frame);
@@ -101,8 +125,7 @@ export class WsTransport {
     };
     worker.onerror = (err) => {
       log.warn('worker crashed, fallback to main thread', err.message || err);
-      this.stopWorker();
-      void this.startMain(url, { descriptor }, opts);
+      fallback();
     };
     const cmd: WorkerCommand = {
       cmd: 'connect',
@@ -114,6 +137,8 @@ export class WsTransport {
   }
 
   private stopWorker(): void {
+    if (this.workerTimer !== null) clearTimeout(this.workerTimer);
+    this.workerTimer = null;
     if (!this.worker) return;
     this.worker.onmessage = null;
     this.worker.onerror = null;
@@ -158,6 +183,8 @@ export class WsTransport {
   }
 
   close(): void {
+    if (this.workerTimer !== null) clearTimeout(this.workerTimer);
+    this.workerTimer = null;
     if (this.worker) {
       this.worker.postMessage({ cmd: 'disconnect' } satisfies WorkerCommand);
       // 给 worker 一点时间优雅关闭，然后强制终止

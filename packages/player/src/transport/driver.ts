@@ -19,12 +19,21 @@ const CONNECT_FALLBACK_MS = 4000;
 
 export class WsDriver {
   private socket: WebSocket | null = null;
+
   private url: string | null = null;
+
   private stopped = true;
+
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
   private readonly reconnect: ReconnectController;
+
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
+
   private detectionTimer: ReturnType<typeof setTimeout> | null = null;
+
   private bytes = 0;
+
   private messages = 0;
 
   constructor(
@@ -61,6 +70,11 @@ export class WsDriver {
     }
   }
 
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
   private clearDetectionTimer(): void {
     if (this.detectionTimer !== null) clearTimeout(this.detectionTimer);
     this.detectionTimer = null;
@@ -72,7 +86,8 @@ export class WsDriver {
   }
 
   private teardownSocket(): void {
-    const socket = this.socket;
+    this.clearConnectTimer();
+    const { socket } = this;
     this.socket = null;
     if (!socket) return;
     try {
@@ -121,9 +136,16 @@ export class WsDriver {
     }
     this.socket = socket;
     socket.binaryType = 'arraybuffer';
+    this.connectTimer = setTimeout(() => {
+      if (this.socket !== socket) return;
+      this.teardownSocket();
+      this.events.status({ status: 'error', message: 'WebSocket handshake timed out; check server reachability, TLS certificate trust and browser permissions' });
+      if (!this.stopped) this.handleClose(1006, 'connect-timeout');
+    }, 10000);
 
     socket.onopen = () => {
       if (this.socket !== socket) return;
+      this.clearConnectTimer();
       this.reconnect.onOpen();
       this.events.status({ status: 'open' });
       if (this.adapter.isDetecting?.()) {
@@ -137,6 +159,7 @@ export class WsDriver {
     socket.onclose = (ev: CloseEvent) => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.clearConnectTimer();
       this.clearDetectionTimer();
       this.adapter.reset();
       this.handleClose(ev.code, ev.reason);
@@ -185,7 +208,9 @@ export class WsDriver {
           this.reconnectTimer = null;
           this.connect();
         }, decision.delayMs);
-        return;
+        break;
+      default:
+        break;
     }
   }
 

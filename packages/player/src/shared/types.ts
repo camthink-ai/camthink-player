@@ -54,7 +54,7 @@ export interface CTStats {
   codec: VideoCodec | null;
   /** Adapter output rate in frames per second, sampled once per second. */
   fps: number;
-  /** Canvas draw calls per second during the previous sampling interval; unavailable for MSE. */
+  /** Canvas draw calls or MSE compositor frames per second; null when unavailable. */
   renderedFps: number | null;
   /** Transport message rate per second. */
   pps: number;

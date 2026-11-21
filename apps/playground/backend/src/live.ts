@@ -1,6 +1,6 @@
 /**
  * FFmpeg 实时编码推流：摄像头相同编码配置共享进程，其他输入各自启动进程。
- * 输入源：pattern（测试画面）/ camera（Windows DirectShow）/ file（dumps 目录循环编码）。
+ * 输入源：pattern（测试画面）/ camera（Windows DirectShow / macOS AVFoundation）/ file（dumps 目录循环编码）。
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -45,11 +45,15 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
     else if (source === 'camera') {
       const device = params.get('device');
       if (!device || device.length > 200 || /[\r\n]/.test(device)) throw new Error('camera name required');
-      if (process.platform !== 'win32') throw new Error('camera input currently requires Windows DirectShow');
+      if (!['win32', 'darwin'].includes(process.platform)) throw new Error('camera input requires Windows or macOS');
       // 必须显式请求采集分辨率：不传时 dshow 用设备默认格式（常见 640x480）采集，
       // 再被 scale 放大 → "1080p 画质不是 1080p"。固定 30fps 使高分辨率下
       // ffmpeg 选中 MJPEG（本设备 YUYV 1080p 仅 5fps）；fps 滤镜再换算到目标帧率。
-      input.push('-f', 'dshow', '-framerate', '30', '-video_size', `${width}x${height}`, '-i', `video=${device}`);
+      if (process.platform === 'darwin') {
+        input.push('-f', 'avfoundation', '-framerate', '30', '-video_size', `${width}x${height}`, '-i', `${device}:none`);
+      } else {
+        input.push('-f', 'dshow', '-framerate', '30', '-video_size', `${width}x${height}`, '-i', `video=${device}`);
+      }
     } else {
       const file = params.get('file') || '';
       if (!file || path.basename(file) !== file) throw new Error('file must be a filename in dumps');
@@ -76,7 +80,7 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
       if (ws.bufferedAmount > 8 * 1024 * 1024) { ws.close(1011, 'client too slow'); return; }
       const frame = tick++;
       const dropped = Boolean(dropEvery && (frame + 1) % dropEvery === 0);
-      const pts90k = Math.round(frame * 90000 / fps);
+      const pts90k = Math.round((frame * 90000) / fps);
       if (captureId) appendFrame(captureId, { time: new Date().toISOString(), connectionId, sequence: frame, codec, adapter, pts90k, bytes: au.length, ...describeAu(au, codec), outcome: dropped ? 'injected-drop' : 'send-attempt' });
       if (!dropped) ws.send(wrapAu(au, adapter, codec, pts90k), { binary: true });
     };
@@ -158,11 +162,36 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
   } catch (e) { console.error('[live]', e instanceof Error ? e.message : e); ws.close(1008, String(e instanceof Error ? e.message : e).slice(0, 120)); }
 }
 
-export function listCameras(callback: (cameras: string[]) => void) {
-  if (process.platform !== 'win32') return callback([]);
-  const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'], { windowsHide: true });
+export function listCameras(callback: (cameras: string[], error?: string) => void) {
+  if (!['win32', 'darwin'].includes(process.platform)) return callback([], '摄像头检测仅支持 Windows 和 macOS');
+  const mac = process.platform === 'darwin';
+  const args = mac
+    ? ['-hide_banner', '-f', 'avfoundation', '-list_devices', 'true', '-i', '']
+    : ['-hide_banner', '-list_devices', 'true', '-f', 'dshow', '-i', 'dummy'];
+  const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args, { windowsHide: true });
   let output = '';
-  p.stderr.on('data', d => { output += d.toString(); });
-  p.on('error', () => callback([]));
-  p.on('close', () => callback([...output.matchAll(/\] "([^"\r\n]+)" \((?:video|none)\)/g)].map(m => m[1])));
+  let finished = false;
+  const finish = (cameras: string[], error?: string) => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(timer);
+    callback(cameras, error);
+  };
+  const timer = setTimeout(() => {
+    finish([], '摄像头检测超时，请检查摄像头权限');
+    p.kill();
+  }, 10000);
+  p.stderr.on('data', d => { output = (output + d.toString()).slice(-65536); });
+  p.on('error', () => finish([], '无法运行 FFmpeg，请安装 FFmpeg 或设置 FFMPEG_PATH'));
+  p.on('close', () => {
+    if (!mac) {
+      finish([...output.matchAll(/\] "([^"\r\n]+)" \((?:video|none)\)/g)].map(m => m[1]));
+      return;
+    }
+    // AVFoundation lists audio and screen inputs too; only expose cameras.
+    const video = output.split('AVFoundation video devices:')[1]?.split('AVFoundation audio devices:')[0] ?? '';
+    const cameras = [...video.matchAll(/\] \[\d+\] (.+)/g)]
+      .map(m => m[1].trim()).filter(name => !/^Capture screen /i.test(name));
+    finish(cameras);
+  });
 }

@@ -25,34 +25,57 @@ type MediaSourceConstructor = new () => MediaSource;
 
 export class MseSource {
   private mediaSource: MediaSource | null = null;
+
   private sourceBuffer: SourceBuffer | null = null;
+
   private mimeCodec = '';
+
   private frameBuffer: Uint8Array[] = [];
+
   /** 1=空闲可 append，0=updating 中 */
   private updateend = 1;
+
   private generation = 0;
+
   private started = false;
+
   private suspended = false;
+
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
+
   private stallTimer: ReturnType<typeof setInterval> | null = null;
+
   private lastInputAt = 0;
+
   private lastProgressAt = 0;
+
   private lastPlaybackTime = 0;
+
   private stallReported = false;
+
   private lastSeekTime = 0;
+
   private lastIosSeekTime = 0;
+
   private lastDecodeErrorRecovery = 0;
+
   private readonly video: HTMLVideoElement;
+
   private readonly params: LatencyParams;
+
   private readonly cb: MseSourceCallbacks;
+
   /** playback：全量缓冲、禁追帧/裁剪，后台持续灌数据 */
   private readonly playbackMode: boolean;
+
   private speed = 1;
+
   private readonly onVisibilityChange = () => {
     if (document.hidden || this.suspended || this.playbackMode) return;
     this.seekToLiveEdge();
     if (this.video.paused) this.video.play().catch(() => undefined);
   };
+
   private readonly onVideoError = (e: Event) => this.handleVideoError(e);
 
   constructor(
@@ -71,7 +94,7 @@ export class MseSource {
 
   /** 建 MediaSource 并挂到 video.src；SourceBuffer 在 sourceopen 后创建。 */
   open(mimeCodec: string): boolean {
-    const MS = this.getMediaSourceCtor();
+    const MS = MseSource.getMediaSourceCtor();
     if (!MS) {
       log.error('MediaSource not supported');
       return false;
@@ -94,6 +117,11 @@ export class MseSource {
           /* ignore */
         }
       }
+      // Safari does not attach ManagedMediaSource unless remote playback is
+      // disabled (or an alternative AirPlay source is supplied). Without this,
+      // sourceopen never fires and queued segments cannot reach a SourceBuffer.
+      const managed = (window as unknown as { ManagedMediaSource?: MediaSourceConstructor }).ManagedMediaSource;
+      if (managed && ms instanceof managed) this.video.disableRemotePlayback = true;
       this.video.src = URL.createObjectURL(ms);
       this.video.addEventListener('error', this.onVideoError);
       this.video.pause();
@@ -110,7 +138,7 @@ export class MseSource {
     return true;
   }
 
-  private getMediaSourceCtor(): MediaSourceConstructor | null {
+  private static getMediaSourceCtor(): MediaSourceConstructor | null {
     const w = window as unknown as {
       ManagedMediaSource?: MediaSourceConstructor;
       MediaSource?: MediaSourceConstructor;
@@ -150,7 +178,7 @@ export class MseSource {
     if (!sb || !this.mediaSource || this.mediaSource.readyState !== 'open') return;
     if (this.suspended || this.playbackMode) return; // 回放：无追帧
     try {
-      const buffered = sb.buffered;
+      const { buffered } = sb;
       if (buffered.length === 0) return;
       const lagSec = buffered.end(buffered.length - 1) - this.video.currentTime;
       const now = performance.now();
@@ -166,16 +194,13 @@ export class MseSource {
         } else if (lagSec * 1000 < this.params.startBufferMs) {
           this.video.playbackRate = 1.0;
         }
-      } else {
-        // iOS-WebKit：playbackRate 不可靠 → 低频 seek（ne301 策略，1s 冷却）
-        if (
-          lagSec * 1000 > this.params.chaseStartMs &&
-          now - this.lastIosSeekTime > 1000
+      } else if (
+          lagSec * 1000 > this.params.chaseStartMs
+          && now - this.lastIosSeekTime > 1000
         ) {
           const target = buffered.end(buffered.length - 1) - 0.1;
           if (target > this.video.currentTime) this.video.currentTime = target;
           this.lastIosSeekTime = now;
-        }
       }
     } catch (err) {
       log.warn('chase error', err);
@@ -234,14 +259,14 @@ export class MseSource {
       try {
         const sb = this.sourceBuffer;
         if (
-          !sb ||
-          sb.updating ||
-          this.mediaSource?.readyState !== 'open' ||
-          !this.video
+          !sb
+          || sb.updating
+          || this.mediaSource?.readyState !== 'open'
+          || !this.video
         ) {
           return;
         }
-        const buffered = sb.buffered;
+        const { buffered } = sb;
         if (buffered.length === 0) return;
         const bufferStart = buffered.start(0);
         const bufferEnd = buffered.end(buffered.length - 1);
@@ -311,7 +336,7 @@ export class MseSource {
     const sb = this.sourceBuffer;
     if (!sb) return;
     try {
-      const buffered = sb.buffered;
+      const { buffered } = sb;
       if (buffered.length === 0) return;
       const lag = buffered.end(buffered.length - 1) - this.video.currentTime;
       if (lag > this.params.chaseStartMs / 1000) {
@@ -339,7 +364,7 @@ export class MseSource {
     const sb = this.sourceBuffer;
     if (!sb) return;
     try {
-      const buffered = sb.buffered;
+      const { buffered } = sb;
       for (let i = 0; i < buffered.length; i++) {
         if (sec >= buffered.start(i) && sec <= buffered.end(i)) {
           this.video.currentTime = sec;
@@ -382,7 +407,7 @@ export class MseSource {
     const sb = this.sourceBuffer;
     if (!sb) return { latencyMs: null, bufferedMs: null };
     try {
-      const buffered = sb.buffered;
+      const { buffered } = sb;
       if (buffered.length === 0) return { latencyMs: null, bufferedMs: null };
       const end = buffered.end(buffered.length - 1);
       const start = buffered.start(0);

@@ -46,40 +46,72 @@ export class CTPlayer {
   readonly bus = new EventBus();
 
   private render: RenderTargetManager | null = null;
+
   private transport: WsTransport | null = null;
+
   private pipeline: Pipeline | null = null;
+
   private machine = new FallbackMachine();
+
   private health: HealthMonitor | null = null;
+
   private capability: CapabilityProfile | null = null;
+
   private latencyName: LatencyPresetName;
+
   private latency: LatencyParams | null = null;
+
   private readonly policy: FallbackPolicy;
+
   private sourceRef: CTSource | null = null;
+
   private mode: PlayMode = 'live';
+
   private readonly wasmOptions: WasmKernelOptions | undefined;
+
   private audio: PcmAudioChannel | null = null;
+
   private audioSyncMaxDriftMs: number | null = null;
+
   private talker: AudioTalker | null = null;
+
   private codecDetected: VideoCodec | null = null;
+
   private parameterSets = new Map<number, Uint8Array>();
+
   private wasmNeedsParameters = false;
+
   private state: PlayerState = 'idle';
+
   private destroyed = false;
+
   private playing = false;
+
   private sessionGeneration = 0;
 
   // Statistics
   private statsTimer: ReturnType<typeof setInterval> | null = null;
+
   private framesThisSecond = 0;
+
   private fps = 0;
+
   private renderedFps: number | null = null;
+
   private lastRenderPipeline: Pipeline | null = null;
+
   private lastFramesOut = 0;
+
   private pps = 0;
+
   private bitrateKBps = 0;
+
   private lastTransportStats = { bytes: 0, messages: 0 };
+
   private fallbackCount = 0;
+
   private reconnectCount = 0;
+
   private droppedTotal = 0;
 
   constructor(opts: CTPlayerOptions = {}) {
@@ -115,8 +147,7 @@ export class CTPlayer {
     this.capability = await detectCapabilities();
     if (this.destroyed || generation !== this.sessionGeneration) return;
     this.latency = resolveLatencyParams(this.latencyName, this.capability.platform);
-    this.codecDetected =
-      source.codec && source.codec !== 'auto' ? source.codec : null;
+    this.codecDetected =      source.codec && source.codec !== 'auto' ? source.codec : null;
     this.machine = new FallbackMachine();
     this.fallbackCount = 0;
     this.droppedTotal = 0;
@@ -147,9 +178,8 @@ export class CTPlayer {
         channels: source.audio.channels,
         parsePacket: source.audio.parsePacket,
       });
-      this.audioSyncMaxDriftMs =
-        source.audio.sync === false ? null : (source.audio.sync?.maxDriftMs ?? 150);
-      void this.audio.start().catch((err) => {
+      this.audioSyncMaxDriftMs =        source.audio.sync === false ? null : (source.audio.sync?.maxDriftMs ?? 150);
+      this.audio.start().catch((err) => {
         this.bus.emit(
           'error',
           ctError('NETWORK_ERROR', { fatal: false, detail: `audio: ${String(err)}` })
@@ -298,6 +328,7 @@ export class CTPlayer {
       case 'reconnecting':
         this.reconnectCount += 1;
         if (this.pipeline) this.setState('degraded', `reconnect #${s.attempt}`);
+        else this.setState('connecting', `reconnect #${s.attempt}, retry in ${s.delayMs}ms`);
         break;
       case 'closed':
         if (this.health) this.health.isOpen = false;
@@ -327,6 +358,8 @@ export class CTPlayer {
         break;
       case 'error':
         this.bus.emit('error', ctError('NETWORK_ERROR', { fatal: false, detail: s.message }));
+        break;
+      default:
         break;
     }
   }
@@ -416,11 +449,13 @@ export class CTPlayer {
         this.createPipeline(action.tech);
         break;
       case 'request-stream':
-        void this.requestStreamSwitch(action.codec);
+        this.requestStreamSwitch(action.codec);
         break;
       case 'terminal':
         this.bus.emit('error', action.error);
         this.setState('error', action.error.code);
+        break;
+      default:
         break;
     }
   }
@@ -489,7 +524,7 @@ export class CTPlayer {
     }
     this.pendingResponses = [];
     this.bus.emit('request-stream', request);
-    const response = await this.waitStreamResponse(5000, this.pendingResponses);
+    const response = await CTPlayer.waitStreamResponse(5000, this.pendingResponses);
     this.pendingResponses = null;
     if (!response || !response.accepted) {
       this.dispatchMachine({ type: 'stream-declined' });
@@ -510,7 +545,7 @@ export class CTPlayer {
     // For a codec switch on the same URL, keep the connection and wait for the new stream.
   }
 
-  private waitStreamResponse(
+  private static waitStreamResponse(
     timeoutMs: number,
     responses: StreamChangeResponse[]
   ): Promise<StreamChangeResponse | null> {
@@ -542,8 +577,9 @@ export class CTPlayer {
       this.fps = this.framesThisSecond;
       this.framesThisSecond = 0;
       const pipe = this.pipeline;
-      if (pipe && (pipe.tech === 'wasm' || pipe.tech === 'webcodecs')) {
-        const rendered = pipe.stats().framesOut;
+      const pipeStats = pipe?.stats();
+      const rendered = pipe?.tech === 'mse' ? pipeStats?.renderedFrames : pipeStats?.framesOut;
+      if (pipe && rendered != null) {
         this.renderedFps = Math.max(0, rendered - (pipe === this.lastRenderPipeline ? this.lastFramesOut : 0));
         this.lastRenderPipeline = pipe;
         this.lastFramesOut = rendered;

@@ -7,6 +7,8 @@ import type { WasmKernelOptions } from '../wasm/kernel-client';
 export interface PipelineStats {
   framesIn: number;
   framesOut: number;
+  /** MSE compositor frames (or playback-quality estimate); null if unavailable. */
+  renderedFrames?: number | null;
   dropped: number;
   drawTiming?: { currentGapMs: number | null; p95GapMs: number | null; stalls: number };
   decodeErrors?: number;

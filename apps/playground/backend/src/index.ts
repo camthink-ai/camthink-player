@@ -17,13 +17,14 @@ import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket as RawWebSocket, type WebSocket } from 'ws';
 import { startLiveStream, listCameras } from './live.ts';
 import { reapOrphanFfmpegs } from './ffmpeg-pids.ts';
-reapOrphanFfmpegs();
 import { startDumpStream } from './dump-stream.ts';
 import { handleAudioConnection } from './audio.ts';
 import { readFrames } from './frame-logs.ts';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PACKAGE_ROOT = path.resolve(__dirname, '..');
+reapOrphanFfmpegs();
+
+const directory = path.dirname(fileURLToPath(import.meta.url));
+const PACKAGE_ROOT = path.resolve(directory, '..');
 const PORT = Number(process.env.PORT || 18080);
 const DUMPS = path.join(PACKAGE_ROOT, 'dumps');
 const PLAYER_ROOT = path.resolve(process.env.CT_PLAYER_ROOT || path.join(PACKAGE_ROOT, '..', '..', '..', 'packages', 'player'));
@@ -48,7 +49,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === '/api/cameras') {
-    listCameras(cameras => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cameras })); });
+    listCameras((cameras, error) => { res.writeHead(error ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ cameras, ...(error ? { error } : {}) })); });
     return;
   }
   if (url.pathname === '/probe-kernel.js') {
