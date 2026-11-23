@@ -4,7 +4,7 @@
 
 Camthink Player SDK 是面向浏览器的 H.264/H.265 视频流接入工具包。它提供无界面、框架无关的播放核心，由应用自行实现播放界面和交互。
 
-[文档](https://camthink-ai.github.io/camthink-player/) · [快速开始](apps/docs/docs/zh/guide.md) · [API](apps/docs/docs/zh/api.md) · [反馈问题](https://github.com/camthink-ai/camthink-player/issues)
+[文档](https://camthink-ai.github.io/camthink-player/) · [快速开始](apps/docs/content/zh/guide.md) · [API](apps/docs/content/zh/api.md) · [反馈问题](https://github.com/camthink-ai/camthink-player/issues)
 
 ## 特性
 
@@ -46,11 +46,11 @@ await player.play({
 // 不再使用时调用 player.destroy() 释放资源
 ```
 
-将示例地址替换为提供受支持二进制码流的 WebSocket 服务。详细要求、事件和框架集成请参阅[快速开始](apps/docs/docs/zh/guide.md)与[集成指南](apps/docs/docs/zh/integration.md)。
+将示例地址替换为提供受支持二进制码流的 WebSocket 服务。详细要求、事件和框架集成请参阅[快速开始](apps/docs/content/zh/guide.md)与[集成指南](apps/docs/content/zh/integration.md)。
 
 ## 文档
 
-- [在线文档](https://camthink-ai.github.io/camthink-player/) · [配置](apps/docs/docs/zh/configuration.md) · [API 与事件](apps/docs/docs/zh/api.md)
+- [在线文档](https://camthink-ai.github.io/camthink-player/) · [配置](apps/docs/content/zh/configuration.md) · [API 与事件](apps/docs/content/zh/api.md)
 - [架构](apps/docs/reference/ARCHITECTURE.md) · [服务端协议](apps/docs/reference/SERVER-CONTRACT.md) · [WASM 内核](apps/docs/reference/WASM-KERNEL.md)
 
 运行 `pnpm dev:docs` 可在本地预览文档，`pnpm build:docs` 构建静态站点。文档通过 GitHub Actions 发布到 Pages；首次部署需在仓库 Settings → Pages 中将 Source 设置为 **GitHub Actions**。

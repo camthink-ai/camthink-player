@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@rspress/core';
 
 export default defineConfig({
-  root: 'docs',
+  root: 'content',
   base: process.env.DOCS_BASE || '/',
   globalStyles: fileURLToPath(new URL('./styles.css', import.meta.url)),
   logo: { light: '/player-logo.svg', dark: '/player-logo-dark.svg' },
@@ -20,4 +20,3 @@ export default defineConfig({
     { lang: 'en', label: 'English', title: 'Camthink Player SDK', description: 'Camthink Player SDK documentation' },
   ],
 });
-

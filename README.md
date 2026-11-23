@@ -4,7 +4,7 @@
 
 Camthink Player SDK integrates H.264/H.265 video streams into browser applications. Its headless, framework-independent core leaves the playback interface and interactions to your application.
 
-[Documentation](https://camthink-ai.github.io/camthink-player/en/) · [Getting started](apps/docs/docs/en/guide.md) · [API](apps/docs/docs/en/api.md) · [Report an issue](https://github.com/camthink-ai/camthink-player/issues)
+[Documentation](https://camthink-ai.github.io/camthink-player/en/) · [Getting started](apps/docs/content/en/guide.md) · [API](apps/docs/content/en/api.md) · [Report an issue](https://github.com/camthink-ai/camthink-player/issues)
 
 ## Features
 
@@ -46,11 +46,11 @@ await player.play({
 // Call player.destroy() when finished to release resources.
 ```
 
-Replace the example URL with a WebSocket endpoint that supplies a supported binary stream. See the [getting started](apps/docs/docs/en/guide.md) and [integration](apps/docs/docs/en/integration.md) guides for requirements, events, and framework integrations.
+Replace the example URL with a WebSocket endpoint that supplies a supported binary stream. See the [getting started](apps/docs/content/en/guide.md) and [integration](apps/docs/content/en/integration.md) guides for requirements, events, and framework integrations.
 
 ## Documentation
 
-- [Online documentation](https://camthink-ai.github.io/camthink-player/en/) · [Configuration](apps/docs/docs/en/configuration.md) · [API and events](apps/docs/docs/en/api.md)
+- [Online documentation](https://camthink-ai.github.io/camthink-player/en/) · [Configuration](apps/docs/content/en/configuration.md) · [API and events](apps/docs/content/en/api.md)
 - [Architecture](apps/docs/reference/ARCHITECTURE.md) · [Server contract](apps/docs/reference/SERVER-CONTRACT.md) · [WASM kernel](apps/docs/reference/WASM-KERNEL.md)
 
 Run `pnpm dev:docs` to preview the docs locally or `pnpm build:docs` to build the static site. GitHub Actions deploys the documentation to Pages; for the first deployment, set the repository's Settings → Pages → Source to **GitHub Actions**.
