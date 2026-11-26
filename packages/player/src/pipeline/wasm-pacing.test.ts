@@ -14,11 +14,12 @@ vi.mock('../render/webgl-yuv', () => ({
 
 afterEach(() => { vi.useRealTimers(); draw.mockClear(); });
 
-function setup(preset: 'raw' | 'stable') {
+function setup(preset: 'raw' | 'stable', audioClock?: () => number | null) {
   const ctx = {
     render: { getCanvas: () => ({}), useSurface: vi.fn() },
     latency: resolveLatencyParams(preset),
     onFatal: vi.fn(), onReady: vi.fn(), objectFit: 'contain', mode: 'live',
+    ...(audioClock ? { audioClock: { getPts90k: audioClock, maxDriftMs: 150 } } : {}),
   } as unknown as PipelineContext;
   const pipeline = new WasmPipeline(ctx);
   pipeline.init();
@@ -29,6 +30,68 @@ function setup(preset: 'raw' | 'stable') {
 }
 
 describe('WASM presentation pacing', () => {
+  it('keeps accurate 4 fps output evenly spaced', () => {
+    vi.useFakeTimers();
+    const times: number[] = [];
+    draw.mockImplementation(() => { times.push(performance.now()); });
+    const { pipeline, emit } = setup('stable');
+    for (let i = 0; i < 12; i++) {
+      emit(i * 22500);
+      vi.advanceTimersByTime(250);
+    }
+    vi.advanceTimersByTime(300);
+    expect(times).toHaveLength(12);
+    for (let i = 1; i < times.length; i++) expect(Math.abs(times[i] - times[i - 1] - 250)).toBeLessThanOrEqual(16);
+    pipeline.destroy();
+    draw.mockReset();
+  });
+  it.each([1, 3, 4])('recovers accurate %i fps timestamps after a repeated PTS', (fps) => {
+    vi.useFakeTimers();
+    const { pipeline, emit } = setup('stable');
+    emit(0);
+    vi.advanceTimersByTime(1000 / fps);
+    emit(0);
+    for (let i = 1; i <= 8; i++) {
+      vi.advanceTimersByTime(1000 / fps);
+      emit(Math.round(i * 90000 / fps));
+    }
+    expect((pipeline as unknown as { coarsePts: boolean }).coarsePts).toBe(false);
+    const start = draw.mock.calls.length;
+    for (let i = 9; i <= 13; i++) {
+      vi.advanceTimersByTime(1000 / fps);
+      emit(Math.round(i * 90000 / fps));
+    }
+    vi.advanceTimersByTime(500);
+    expect(draw.mock.calls.length - start).toBeGreaterThanOrEqual(4);
+    pipeline.destroy();
+  });
+  it('continues presenting frames when PTS only changes once per second', () => {
+    vi.useFakeTimers();
+    const { pipeline, emit } = setup('stable');
+    for (let i = 0; i < 125; i++) {
+      emit(Math.floor(i / 25) * 90000);
+      vi.advanceTimersByTime(40);
+    }
+    vi.advanceTimersByTime(500);
+    expect(draw.mock.calls.length).toBeGreaterThanOrEqual(120);
+    expect(pipeline.stats().wasmDrops?.presentation).toBeLessThanOrEqual(5);
+    pipeline.destroy();
+  });
+
+  it('disables audio synchronization for repeated PTS and restores it when timestamps recover', () => {
+    vi.useFakeTimers();
+    const { pipeline, emit, recycle } = setup('stable', () => 0);
+    emit(9000); // queued ahead of the audio clock
+    emit(9000); // repeated PTS clears the stale queue and renders immediately
+    expect(recycle).toHaveBeenCalledTimes(2); // discarded queued frame and rendered frame
+    expect(draw).toHaveBeenCalledOnce();
+    expect(pipeline.stats().avSync?.status).toBe('unavailable');
+    emit(12000);
+    emit(15000);
+    emit(18000);
+    expect(pipeline.stats().avSync?.status).toBe('active');
+    pipeline.destroy();
+  });
   it('spreads a burst of timestamped pictures across their presentation times', () => {
     vi.useFakeTimers();
     const { pipeline, emit } = setup('stable');

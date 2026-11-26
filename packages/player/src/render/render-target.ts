@@ -73,7 +73,8 @@ export class RenderTargetManager {
       this.classObserver = new MutationObserver(() => { if (this.canvas) this.canvas.className = video.className; });
       this.classObserver.observe(video, { attributes: true, attributeFilter: ['class'] });
     } else this.container.appendChild(video);
-    this.container.appendChild(canvas);
+    if (this.externalVideo) this.externalVideo.after(canvas);
+    else this.container.appendChild(canvas);
     this.video = video;
     this.canvas = canvas;
     this.ownedElements = this.externalVideo ? [canvas] : [video, canvas];

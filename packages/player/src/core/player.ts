@@ -79,7 +79,7 @@ export class CTPlayer {
 
   private parameterSets = new Map<number, Uint8Array>();
 
-  private wasmNeedsParameters = false;
+  private pipelineNeedsParameters = false;
 
   private state: PlayerState = 'idle';
 
@@ -156,7 +156,7 @@ export class CTPlayer {
     this.lastFramesOut = 0;
 
     this.health = new HealthMonitor({
-      onStall: () => this.dispatchMachine({ type: 'stall' }),
+      onStall: () => this.onStall(),
       onErrorBurst: () => this.dispatchMachine({ type: 'fatal', code: 'DECODE_ERROR' }),
     });
     this.health.start();
@@ -306,7 +306,7 @@ export class CTPlayer {
     this.pipeline = null;
     this.codecDetected = null;
     this.parameterSets.clear();
-    this.wasmNeedsParameters = false;
+    this.pipelineNeedsParameters = false;
     this.playing = false;
     this.lastTransportStats = { bytes: 0, messages: 0 };
   }
@@ -316,16 +316,29 @@ export class CTPlayer {
     this.bus.emit('state', { state, tech: this.machine.currentTech, detail });
   }
 
+  private onStall(): void {
+    if (this.machine.state === 'idle') {
+      if (this.health) this.health.isOpen = false;
+      this.transport?.close();
+      this.bus.emit('error', ctError('NO_KEYFRAME_TIMEOUT'));
+      this.setState('error', 'NO_KEYFRAME_TIMEOUT');
+    } else {
+      this.health?.reset();
+      this.dispatchMachine({ type: 'stall' });
+    }
+  }
+
   private onTransportStatus(s: TransportStatus): void {
     switch (s.status) {
       case 'connecting':
         if (!this.pipeline) this.setState('connecting');
         break;
       case 'open':
-        if (this.health) this.health.isOpen = true;
+        if (this.health) { this.health.reset(); this.health.isOpen = true; }
         if (!this.pipeline) this.setState('buffering');
         break;
       case 'reconnecting':
+        if (this.health) this.health.isOpen = false;
         this.reconnectCount += 1;
         if (this.pipeline) this.setState('degraded', `reconnect #${s.attempt}`);
         else this.setState('connecting', `reconnect #${s.attempt}, retry in ${s.delayMs}ms`);
@@ -401,7 +414,7 @@ export class CTPlayer {
   }
 
   private submitFrame(frame: EncodedFrame): void {
-    if (this.pipeline?.tech === 'wasm' && this.wasmNeedsParameters && frame.keyframe) {
+    if (this.pipeline && this.pipelineNeedsParameters && frame.keyframe) {
       const types = frame.codec === 'h265' ? [32, 33, 34] : [7, 8];
       const missing = types.filter((type) => !frame.nalus.some((nalu) => nalu.type === type));
       const sets = missing.map((type) => ({ type, data: this.parameterSets.get(type) }));
@@ -418,7 +431,7 @@ export class CTPlayer {
         data.set(frame.data, offset);
         nalus.push(...frame.nalus.map((nalu) => ({ ...nalu, offset: nalu.offset + offset })));
         frame = { ...frame, data, nalus };
-        this.wasmNeedsParameters = false;
+        this.pipelineNeedsParameters = false;
       }
     }
     this.pipeline?.submit(frame);
@@ -502,7 +515,7 @@ export class CTPlayer {
       return;
     }
     this.pipeline = pipeline;
-    this.wasmNeedsParameters = tech === 'wasm';
+    this.pipelineNeedsParameters = true;
     pipeline.init();
     log.info(`pipeline created: ${tech}`);
   }

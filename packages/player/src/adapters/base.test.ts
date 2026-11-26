@@ -3,26 +3,25 @@ import { NaluFramer, avccToAnnexB, normalizeToAnnexB, singleAvccToAnnexB } from 
 import { concatAll, h264Nal, h265Nal } from '../testing/nal-fixtures';
 
 describe('NaluFramer（message 模式）', () => {
-  it('SPS+PPS+IDR+P+P → 3 帧，首帧关键帧', () => {
+  it('keeps all H.264 slices in a message together', () => {
     const framer = new NaluFramer({ framing: 'message' });
     const chunk = concatAll(
       h264Nal(7, [1]),
       h264Nal(8, [2]),
       h264Nal(5, [3, 3, 3]),
-      h264Nal(1, [4]),
-      h264Nal(1, [5])
+      h264Nal(5, [4]),
+      h264Nal(5, [5])
     );
     const frames = [...framer.push(chunk), ...framer.endMessage()];
-    expect(frames).toHaveLength(3);
+    expect(frames).toHaveLength(1);
     expect(frames.every((f) => f.codec === 'h264')).toBe(true);
     expect(frames[0].keyframe).toBe(true);
-    expect(frames[1].keyframe).toBe(false);
     // 首帧含 SPS/PPS/IDR 三条 NALU
-    expect(frames[0].nalus.map((n) => n.type)).toEqual([7, 8, 5]);
+    expect(frames[0].nalus.map((n) => n.type)).toEqual([7, 8, 5, 5, 5]);
     // 规范帧：统一 4 字节起始码
     expect([...frames[0].data.slice(0, 4)]).toEqual([0, 0, 0, 1]);
     // seq 单调
-    expect(frames.map((f) => f.seq)).toEqual([0, 1, 2]);
+    expect(frames.map((f) => f.seq)).toEqual([0]);
   });
 
   it('codec 未知前丢弃 P 帧（等参数集）', () => {
@@ -38,14 +37,13 @@ describe('NaluFramer（message 模式）', () => {
       h265Nal(33, [2]),
       h265Nal(34, [3]),
       h265Nal(19, [4, 4]), // IDR_W_RADL
-      h265Nal(0, [5]) // TRAIL_N
+      h265Nal(19, [5]) // second slice
     );
     const frames = [...framer.push(chunk), ...framer.endMessage()];
-    expect(frames).toHaveLength(2);
+    expect(frames).toHaveLength(1);
     expect(frames[0].codec).toBe('h265');
     expect(frames[0].keyframe).toBe(true);
-    expect(frames[1].keyframe).toBe(false);
-    expect(frames[0].nalus.map((n) => n.type)).toEqual([32, 33, 34, 19]);
+    expect(frames[0].nalus.map((n) => n.type)).toEqual([32, 33, 34, 19, 19]);
   });
 
   it('时间戳透传', () => {

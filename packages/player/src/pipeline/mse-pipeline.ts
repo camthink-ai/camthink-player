@@ -114,16 +114,18 @@ export class MsePipeline implements Pipeline {
 
     // 参数集提取（基于索引，无重复扫描）
     let newSps: Uint8Array | null = null;
+    let newPps: Uint8Array | null = null;
+    let newVps: Uint8Array | null = null;
     for (let i = 0; i < frame.nalus.length; i++) {
       const n = frame.nalus[i];
       const { type } = n;
       const payload = frame.data.subarray(n.offset + 4, n.offset + n.size);
       if (this.codec === 'h264') {
         if (type === 7 && !newSps) newSps = payload;
-        else if (type === 8 && !this.pps) this.pps = payload;
-      } else if (type === 32 && !this.vps) this.vps = payload;
+        else if (type === 8) newPps = payload;
+      } else if (type === 32) newVps = payload;
         else if (type === 33 && !newSps) newSps = payload;
-        else if (type === 34 && !this.pps) this.pps = payload;
+        else if (type === 34) newPps = payload;
     }
 
     // SPS 内容变化（分辨率/编码参数变更）→ 整链路重建
@@ -141,6 +143,8 @@ export class MsePipeline implements Pipeline {
       }
       this.sps = newSps;
     }
+    if (newPps && !this.pps) this.pps = newPps;
+    if (newVps && !this.vps) this.vps = newVps;
 
     // 参数集齐备 → 建 init segment
     if (!this.initialized && this.sps && this.pps) {

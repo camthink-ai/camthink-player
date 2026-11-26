@@ -244,7 +244,7 @@ export class FallbackMachine {
   }
 
   private onStall(): FsmOutput {
-    if (this.state !== 'running' && this.state !== 'restarting') {
+    if (this.state !== 'running' && this.state !== 'restarting' && this.state !== 'switching') {
       return { actions: [] };
     }
     const tech = this.currentTech;

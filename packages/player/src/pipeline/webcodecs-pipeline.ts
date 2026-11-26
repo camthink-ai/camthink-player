@@ -105,6 +105,38 @@ export class WebCodecsPipeline implements Pipeline {
 
   submit(frame: EncodedFrame): void {
     this.statsData.framesIn += 1;
+    if (frame.codec === 'h264' && this.decoder) {
+      let sps = this.sps;
+      let pps = this.pps;
+      for (const nal of frame.nalus) {
+        const payload = frame.data.subarray(nal.offset + 4, nal.offset + nal.size);
+        if (nal.type === 7) sps = payload.slice();
+        else if (nal.type === 8) pps = payload.slice();
+      }
+      if (sps && pps && this.sps && this.pps &&
+          (!bytesEqual(sps, this.sps) || !bytesEqual(pps, this.pps))) {
+        const decoder = this.decoder;
+        const config: VideoDecoderConfig = {
+          codec: h264CodecString(sps), description: buildAvcConfigurationRecord(sps, pps), optimizeForLatency: true,
+        };
+        this.sps = sps;
+        this.pps = pps;
+        this.hasKey = false;
+        this.drainPresentQueue();
+        this.renderBaseUs = null;
+        this.renderEpochMs = null;
+        this.lastChunkTsUs = null;
+        try {
+          decoder.reset();
+          if (!this.background) decoder.configure(config);
+          this.decoderConfig = config;
+        } catch (err) {
+          this.ctx.onFatal('CONFIGURE_FAILED', err);
+          return;
+        }
+        if (this.decoder !== decoder) return;
+      }
+    }
     if (frame.codec === 'h265') {
       if (!this.decoder) { this.collectHevc(frame); return; }
       for (const nal of frame.nalus) {

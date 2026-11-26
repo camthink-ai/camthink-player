@@ -136,6 +136,7 @@ export class WebGLYuvRenderer {
         yuv.subarray(offset, offset + w * h)
       );
     };
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     upload(0, 0, width, height);
     upload(1, yLen, width >> 1, height >> 1);
     upload(2, yLen + uvLen, width >> 1, height >> 1);

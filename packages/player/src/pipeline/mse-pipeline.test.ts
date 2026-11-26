@@ -31,6 +31,18 @@ function makePipeline() {
 afterEach(() => { vi.useRealTimers(); mocks.instances.length = 0; });
 
 describe('MSE frame safety and recovery', () => {
+  it('reuses replacement PPS in the same access unit as a changed SPS and IDR', () => {
+    const { pipeline, source } = makePipeline();
+    pipeline.submit(frame('h264', [0x67, 0x42, 0, 0x1e, 0x80], 7));
+    pipeline.submit(frame('h264', [0x68, 0x80], 8));
+    pipeline.submit(frame('h264', [0x65, 0x80], 5, true));
+    const data = new Uint8Array([0,0,0,1,0x67,0x42,0,0x1f,0x80, 0,0,0,1,0x68,0x81, 0,0,0,1,0x65,0x80]);
+    const before = source.append.mock.calls.length;
+    pipeline.submit({ codec: 'h264', data, nalus: [{offset:0,size:9,type:7},{offset:9,size:6,type:8},{offset:15,size:6,type:5}], keyframe:true, seq:1 });
+    expect(source.reset).toHaveBeenCalledOnce();
+    expect(source.append.mock.calls.length).toBe(before + 2);
+    pipeline.destroy();
+  });
   it('rejects invalid NAL headers without rejecting a legal H.265 zero first byte', () => {
     const { pipeline } = makePipeline();
     pipeline.submit(frame('h265', [0, 1, 0x80], 0));

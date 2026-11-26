@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { MediaClock } from './clock';
 
 describe('MediaClock', () => {
+  it.each([1, 3, 4])('preserves timestamps at %i fps and estimates untimed input', (fps) => {
+    let now = 0;
+    const timestamped = new MediaClock({ now: () => now });
+    const untimed = new MediaClock({ now: () => now });
+    let timedResult = timestamped.next(0);
+    let untimedResult = untimed.next();
+    for (let i = 1; i <= 8; i++) {
+      now = i * 1000 / fps;
+      timedResult = timestamped.next(Math.round(i * 90000 / fps));
+      untimedResult = untimed.next();
+    }
+    expect(timedResult.fps).toBe(fps);
+    expect(timedResult.ptsRelative).toBe(Math.round(8 * 90000 / fps));
+    expect(untimedResult.fps).toBe(fps);
+  });
   it('设备 PTS 单调 → 动态帧率估计 + DTS 合成', () => {
     const clock = new MediaClock();
     const t0 = clock.next(0);
@@ -132,12 +147,12 @@ describe('MediaClock', () => {
     expect(t.ptsRelative).toBe(7200 + 40000 + 3600); // 仍用真实 PTS
   });
 
-  it('PTS 差值超出合理窗口（5–60fps）不更新帧率', () => {
+  it('an isolated timestamp gap does not change a stable frame rate', () => {
     const clock = new MediaClock();
     clock.next(0);
     clock.next(3600);
     clock.next(7200); // 连续一致 → 25fps 已锁定
-    clock.next(7200 + 90000); // 1fps：窗口外
+    clock.next(7200 + 90000); // one slow interval is not enough to switch frame rate
     const t = clock.next(7200 + 90000 + 3600);
     expect(t.fps).toBe(25);
   });

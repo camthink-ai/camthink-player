@@ -19,6 +19,7 @@ import { createLogger } from '../shared/log';
 import { DrawTiming } from './draw-timing';
 import { AudioPresenter } from '../media/audio-presenter';
 import { PacedPresenter } from '../media/paced-presenter';
+import { MediaClock, PTS_DIFF_MAX } from '../media/clock';
 
 const log = createLogger('wasm-pipeline');
 
@@ -44,6 +45,10 @@ export class WasmPipeline implements Pipeline {
   private renderer: WebGLYuvRenderer | null = null;
   private presenter: AudioPresenter<{ yuv: ArrayBuffer; width: number; height: number }> | null = null;
   private pacedPresenter: PacedPresenter<{ yuv: ArrayBuffer; width: number; height: number }> | null = null;
+  private readonly untimedClock = new MediaClock({ now: () => performance.now() });
+  private lastOutputPts: number | undefined;
+  private coarsePts = false;
+  private finePtsStreak = 0;
   private configured = false;
   private hasKey = false;
   private suspended = false;
@@ -205,9 +210,31 @@ export class WasmPipeline implements Pipeline {
       case 'frame': {
         // The kernel returns display-order pictures with their own PTS when available.
         if (!this.suspended && this.renderer) {
-          if (this.presenter && ev.pts90k !== undefined) this.presenter.push({ yuv: ev.yuv, width: ev.width, height: ev.height }, ev.pts90k);
-          else if (this.pacedPresenter && ev.pts90k !== undefined) this.pacedPresenter.push([{ pts: ev.pts90k, item: { yuv: ev.yuv, width: ev.width, height: ev.height } }]);
-          else { this.presenter?.untimed(); this.pacedPresenter?.clear(); this.drawFrame(ev.yuv, ev.width, ev.height); }
+          const pts = ev.pts90k;
+          if (pts !== undefined && this.lastOutputPts !== undefined) {
+            const delta = (pts - this.lastOutputPts) | 0;
+            if (delta === 0 && !this.coarsePts) {
+              this.coarsePts = true;
+              this.finePtsStreak = 0;
+              this.untimedClock.reset();
+              this.presenter?.clear();
+              this.pacedPresenter?.clear();
+            } else if (this.coarsePts) {
+              this.finePtsStreak = delta >= 1500 && delta <= PTS_DIFF_MAX ? this.finePtsStreak + 1 : 0;
+              if (this.finePtsStreak >= 3) {
+                this.coarsePts = false;
+                this.presenter?.clear();
+                this.pacedPresenter?.clear();
+              }
+            }
+          }
+          this.lastOutputPts = pts;
+          const picture = { yuv: ev.yuv, width: ev.width, height: ev.height };
+          if (pts !== undefined && this.coarsePts && this.pacedPresenter) {
+            this.pacedPresenter.push([{ pts: this.untimedClock.next().ptsRelative, item: picture }]);
+          } else if (pts !== undefined && !this.coarsePts && this.presenter) this.presenter.push(picture, pts);
+          else if (pts !== undefined && !this.coarsePts && this.pacedPresenter) this.pacedPresenter.push([{ pts, item: picture }]);
+          else { this.presenter?.clear(); this.presenter?.untimed(); this.pacedPresenter?.clear(); this.drawFrame(ev.yuv, ev.width, ev.height); }
         } else {
           // 缓冲寄回 worker 复用（挂起未渲染的帧也回收），消除逐帧大分配的 GC 停顿
           this.kernel?.recycle(ev.yuv);
@@ -262,6 +289,10 @@ export class WasmPipeline implements Pipeline {
 
   resume(): void {
     this.suspended = false;
+    this.lastOutputPts = undefined;
+    this.coarsePts = false;
+    this.finePtsStreak = 0;
+    this.untimedClock.reset();
   }
 
   stats(): PipelineStats {

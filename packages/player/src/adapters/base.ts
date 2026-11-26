@@ -185,7 +185,7 @@ export class NaluFramer {
     const vcl = codec === 'h264' ? isH264Vcl(type) : isHevcVcl(type);
 
     let closedAu = false;
-    if (vcl && this.pendingAu.some((r) => r.vcl)) {
+    if (this.framing === 'stream' && vcl && this.pendingAu.some((r) => r.vcl)) {
       const frame = this.emitPending(ts);
       if (frame) frames.push(frame);
       closedAu = true;

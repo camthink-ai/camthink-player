@@ -27,6 +27,26 @@ function encoded(keyframe: boolean): EncodedFrame {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('WebCodecs buffering', () => {
+  it('reconfigures changed H.264 parameter sets and stops safely if configuration fails', () => {
+    vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
+    const { pipeline } = makePipeline();
+    const state = pipeline as unknown as { decoder: any; sps: Uint8Array; pps: Uint8Array; ctx: PipelineContext };
+    const decoder = { decodeQueueSize: 0, decode: vi.fn(), reset: vi.fn(), configure: vi.fn(), state: 'configured', close: vi.fn() };
+    state.decoder = decoder;
+    state.sps = new Uint8Array([0x67, 0x42, 0, 0x1e, 0x80]);
+    state.pps = new Uint8Array([0x68, 0x80]);
+    const data = new Uint8Array([0,0,0,1,0x67,0x42,0,0x1f,0x80, 0,0,0,1,0x68,0x81, 0,0,0,1,0x65,0x80]);
+    const changed: EncodedFrame = { codec:'h264', data, nalus:[{offset:0,size:9,type:7},{offset:9,size:6,type:8},{offset:15,size:6,type:5}], keyframe:true, seq:1 };
+    pipeline.submit(changed);
+    expect(decoder.configure).toHaveBeenCalledOnce();
+    expect(decoder.decode).toHaveBeenCalledOnce();
+    decoder.configure.mockImplementation(() => { throw new Error('unsupported'); });
+    (state.ctx.onFatal as ReturnType<typeof vi.fn>).mockImplementation(() => pipeline.destroy());
+    data[7] = 0x20;
+    expect(() => pipeline.submit(changed)).not.toThrow();
+    expect(state.ctx.onFatal).toHaveBeenCalledWith('CONFIGURE_FAILED', expect.any(Error));
+    expect(decoder.decode).toHaveBeenCalledOnce();
+  });
   it('waits for a keyframe after dropping a frame due to decoder backpressure', () => {
     vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
     const { pipeline, internal } = makePipeline();
