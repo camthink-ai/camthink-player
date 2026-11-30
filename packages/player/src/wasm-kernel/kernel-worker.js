@@ -62,7 +62,7 @@ function copyPlaneRows(dst, dstOff, srcPtr, w, h, stride) {
 }
 
 // Global output callback: invoked inline by the kernel glue (plane data is only valid during this callback).
-// The two ABIs are distinguished by arity: new kernel = 7 args (plane pointers + strides); old kernel = 3 args (dataPtr, w, h).
+// The planar ABI passes 7 arguments plus an optional PTS; the legacy packed ABI passes 3 (dataPtr, w, h).
 self.kernel_frame_out = function () {
   if (!frameCallback) return;
   var width, height, yLen, uvLen, merged;
@@ -255,7 +255,7 @@ function handleReady(msg) {
       pendingSeq = msg.seq;
       // Frame header format confirmed by wasm disassembly (Decode scans for the magic inside the buffer, then reads fields by offset):
       //   @0 magic 33 22 11 xx (xx must be non-zero) | @4 strm_type(1=VIDEO)
-      //   @40 payload size | @48 type(1=video) | @52 payload size (the C code memcpy's this field)
+      //   @40 payload size | @48 type(1=video) | @52 payload size (used by C as the memcpy length)
       //   @56 codetype(0=h264,3=h265) | @60 pts ms | @80 usec (64-bit) | @88 AnnexB payload starts
       var framed = new Uint8Array(88 + size);
       var dv = new DataView(framed.buffer);
