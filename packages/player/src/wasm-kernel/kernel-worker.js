@@ -255,7 +255,7 @@ function handleReady(msg) {
       pendingSeq = msg.seq;
       // Frame header format confirmed by wasm disassembly (Decode scans for the magic inside the buffer, then reads fields by offset):
       //   @0 magic 33 22 11 xx (xx must be non-zero) | @4 strm_type(1=VIDEO)
-      //   @40 payload size | @48 type(1=video) | @52 payload size (used by C as the memcpy length)
+      //   @40 payload size | @48 type(1=video) | @52 payload size (validated by the bundled C decoder)
       //   @56 codetype(0=h264,3=h265) | @60 pts ms | @80 usec (64-bit) | @88 AnnexB payload starts
       var framed = new Uint8Array(88 + size);
       var dv = new DataView(framed.buffer);
