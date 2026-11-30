@@ -17,7 +17,7 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   async onSuccess() {
-    // WASM 内核资产（解码器 + 经典 worker）原样复制进 dist
+    // copy WASM kernel assets (decoder + classic worker) into dist unchanged
     cpSync('src/wasm-kernel', 'dist/wasm-kernel', { recursive: true });
   },
 });

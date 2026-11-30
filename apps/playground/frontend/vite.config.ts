@@ -6,8 +6,9 @@ import { defineConfig, type ProxyOptions, type ViteDevServer, type PreviewServer
 
 const backend = process.env.TESTBED_BACKEND_URL || 'http://127.0.0.1:18080';
 
-// COOP/COEP：开启页面跨域隔离（crossOriginIsolated），WASM 多线程内核的
-// SharedArrayBuffer 前置条件。副作用：跨域子资源需 CORP 头（本应用仅同源资源 + wss，不受影响）。
+// COOP/COEP: enables page cross-origin isolation (crossOriginIsolated), the prerequisite for the
+// multi-threaded WASM kernel's SharedArrayBuffer. Side effect: cross-origin subresources need CORP
+// headers (this app uses only same-origin resources + wss, so it is unaffected).
 const coopCoep = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Embedder-Policy': 'require-corp',

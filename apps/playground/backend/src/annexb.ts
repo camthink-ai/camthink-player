@@ -1,6 +1,6 @@
 /**
- * AnnexB 裸流工具：起始码扫描、NALU 类型判定、AU 描述与协议封装。
- * dump 推流（dump-stream.ts）与 FFmpeg 实时推流（live.ts）共用。
+ * Annex B raw-stream utilities: start-code scanning, NALU type detection, AU description, and protocol wrapping.
+ * Shared by dump streaming (dump-stream.ts) and FFmpeg live streaming (live.ts).
  */
 
 export type AdapterName = 'annexb' | 'avcc';

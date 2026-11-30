@@ -1,4 +1,4 @@
-/** 最小 pthread 探针：不含 FFmpeg，验证 emscripten 线程机制在本环境可用性。 */
+/** Minimal pthread probe: no FFmpeg, verifies that the emscripten threading mechanism works in this environment. */
 #include <emscripten.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -8,7 +8,7 @@ static pthread_cond_t g_cv = PTHREAD_COND_INITIALIZER;
 static int g_go = 0;
 
 static void *worker(void *arg) {
-    /* FFmpeg slice worker 模式：condvar 等待任务 + 计算循环 */
+    /* FFmpeg slice worker pattern: condvar wait for work + compute loop */
     pthread_mutex_lock(&g_mu);
     while (!g_go) pthread_cond_wait(&g_cv, &g_mu);
     pthread_mutex_unlock(&g_mu);

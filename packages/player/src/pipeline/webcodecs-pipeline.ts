@@ -1,7 +1,7 @@
 /**
- * WebCodecs 管道：H.264/H.265 VideoDecoder 直解 + Canvas 渲染。
- * 解码器突发输出按时间槽呈现，
- * 使用短时展示缓冲吸收抖动，队列过长时丢旧帧重新锚定。
+ * WebCodecs pipeline: H.264/H.265 VideoDecoder direct decode + Canvas rendering.
+ * Bursty decoder output is presented by time slot; a short presentation buffer
+ * absorbs jitter, and overly long queues drop old frames and re-anchor.
  */
 
 import type { EncodedFrame } from '../shared/types';
@@ -17,12 +17,14 @@ import { DrawTiming } from './draw-timing';
 
 const log = createLogger('webcodecs-pipeline');
 
-/** 解码队列背压阈值：超过后丢弃非关键帧 */
+/** Decode-queue backpressure threshold: non-keyframes are dropped beyond it */
 const DECODE_QUEUE_CAP = 8;
 /**
- * 解码输出时间戳回退容忍上限（µs）。设备按解码序推流（PTS 为显示序）时
- * 输出时间戳常态化回退（实测最大 ~333ms）——属显示序重排信号，按 dueMs
- * 有序插入即可；超过此值才视为时间轴重启（流切换/回绕）重新锚定。
+ * Tolerance cap for backtracking decode-output timestamps (µs). When the device pushes
+ * in decode order (PTS is presentation order), output timestamps routinely backtrack
+ * (measured up to ~333ms) — that is a display-order reordering signal and is handled by
+ * inserting in dueMs order; only beyond this value is it treated as a timeline restart
+ * (stream switch / wraparound) requiring re-anchoring.
  */
 const REORDER_BACKTRACK_REANCHOR_US = 500_000;
 
@@ -76,7 +78,7 @@ export class WebCodecsPipeline implements Pipeline {
   private readonly drawTiming = new DrawTiming();
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
 
-  // 展示调度器状态
+  // presentation scheduler state
   private presentQueue: { frame: VideoFrame; dueMs: number }[] = [];
   private renderEpochMs: number | null = null;
   private renderBaseUs: number | null = null;
@@ -164,9 +166,9 @@ export class WebCodecsPipeline implements Pipeline {
       if (this.sps && this.pps) {
         this.configureDecoder(this.sps, this.pps);
       } else {
-        return; // 等参数集
+        return; // wait for parameter sets
       }
-      if (!this.decoder) return; // configure 失败已走 onFatal
+      if (!this.decoder) return; // configure failure already went through onFatal
     }
 
     const hasSlice = frame.nalus.some((n) => frame.codec === 'h265' ? isHevcVcl(n.type) : n.type >= 1 && n.type <= 5);
@@ -174,7 +176,7 @@ export class WebCodecsPipeline implements Pipeline {
     if (!hasSlice) return;
     // Hidden live sessions deliberately skip decoding, not a decoder/network failure.
     if (this.background) { this.hasKey = false; return; }
-    // 一旦丢掉参考帧，后续 delta 帧可能依赖它，必须等下一个关键帧。
+    // Once a reference frame is dropped, later delta frames may depend on it — must wait for the next keyframe.
     if (this.decoder.decodeQueueSize > DECODE_QUEUE_CAP && !keyframe) {
       this.hasKey = false;
       this.statsData.dropped += 1;
@@ -189,8 +191,8 @@ export class WebCodecsPipeline implements Pipeline {
     }
 
     const timing = this.clock.next(frame.pts90k);
-    // MediaClock 统一裁决：PTS 细粒度→真实相对 PTS；粗粒度/缺失→到达节奏合成轨
-    // （秒级粗粒度 PTS 直接用会造成每秒一次 1s 的呈现跳变 = 成串出帧卡顿）
+    // MediaClock arbitration: fine-grained PTS → true relative PTS; coarse/missing → synthesized arrival-paced track
+    // (using second-granularity PTS directly causes a 1s presentation jump every second = bursts of stalled output)
     const timestampUs = Math.round((timing.ptsRelative * 1000) / 90);
 
     // No HEVC description means Annex B. Include all parameter sets on every
@@ -310,7 +312,7 @@ export class WebCodecsPipeline implements Pipeline {
     }
   }
 
-  // ---- 展示调度器（移植自底座 webcodecsPlayer） ----
+  // ---- presentation scheduler (ported from the foundation webcodecsPlayer) ----
 
   private enqueueFrame(frame: VideoFrame): void {
     if (this.background || !this.presenting || !this.ctx2d || !this.canvas) {
@@ -325,7 +327,7 @@ export class WebCodecsPipeline implements Pipeline {
       this.lastChunkTsUs === null ||
       backtrackUs > REORDER_BACKTRACK_REANCHOR_US
     ) {
-      // 首帧 / 大回退（时间轴重启、90kHz 回绕）：重新锚定
+      // first frame / large backtrack (timeline restart, 90kHz wraparound): re-anchor
       this.renderBaseUs = frame.timestamp;
       this.renderEpochMs = now + this.ctx.latency.jitterBufferMs;
       this.lastChunkTsUs = frame.timestamp;
@@ -334,9 +336,10 @@ export class WebCodecsPipeline implements Pipeline {
       this.schedulePresent();
       return;
     }
-    // 小幅回退 = 解码序流的显示重排。乱序流首帧常是组内最大 PTS：若锚点
-    // 基点钉在它上面，后到的更早 PTS 帧 due 会落在过去而被过期折叠丢弃——
-    // 把基点下移到更早 PTS 并按新映射重算队列（首帧显示于 now+jitter）。
+    // Small backtracks = display reordering of a decode-order stream. The first frame of a reordered
+    // stream is often the group's max PTS: if the anchor base is pinned to it, later frames with earlier
+    // PTS would get due times in the past and be dropped as expired — lower the base to the earlier PTS
+    // and recompute the queue under the new mapping (first frame shows at now+jitter).
     if (frame.timestamp < this.renderBaseUs) {
       this.renderBaseUs = frame.timestamp;
       this.renderEpochMs = now + this.ctx.latency.jitterBufferMs;
@@ -347,7 +350,7 @@ export class WebCodecsPipeline implements Pipeline {
     if (backtrackUs <= 0) this.lastChunkTsUs = frame.timestamp;
 
     let dueMs = this.renderEpochMs + (frame.timestamp - this.renderBaseUs) / 1000;
-    // 长时间断流后重新建立缓冲，避免新到的帧全部立即呈现。
+    // Rebuild the buffer after a long gap in the stream, so newly arriving frames are not all presented immediately.
     if (this.presentQueue.length === 0 && dueMs < now - this.ctx.latency.jitterBufferMs) {
       this.renderBaseUs = frame.timestamp;
       this.renderEpochMs = now + this.ctx.latency.jitterBufferMs;
@@ -357,8 +360,9 @@ export class WebCodecsPipeline implements Pipeline {
     while (idx > 0 && this.presentQueue[idx - 1].dueMs > dueMs) idx--;
     this.presentQueue.splice(idx, 0, { frame, dueMs });
 
-    // 生产跑赢呈现时钟：丢旧帧并锚定到最新（保持贴 live edge）。
-    // 队列按 dueMs 有序，newest 即按 PTS 最新（乱序流折叠后短暂乱序属可接受的追边代价）
+    // Producer outruns the presentation clock: drop old frames and anchor to the newest (stay glued to the live edge).
+    // The queue is sorted by dueMs, so "newest" = latest by PTS (brief residual disorder after collapsing a reordered
+    // stream is an acceptable cost of chasing the edge).
     if (this.presentQueue.length > this.ctx.latency.maxPendingFrames) {
       const newest = this.presentQueue.pop()!;
       for (const item of this.presentQueue) item.frame.close();
@@ -378,7 +382,7 @@ export class WebCodecsPipeline implements Pipeline {
     this.presentTimer = window.setTimeout(() => {
       this.presentTimer = null;
       const now = performance.now();
-      // 呈现所有到槽的帧；多帧同时过期时收敛到最新
+      // present every frame whose slot has arrived; when several expire at once, converge to the newest
       while (this.presentQueue.length > 0 && this.presentQueue[0].dueMs <= now) {
         const item = this.presentQueue.shift();
         if (!item) break;

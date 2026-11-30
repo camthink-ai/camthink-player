@@ -1,6 +1,7 @@
 /**
- * FallbackMachine：技术×码流×清晰度 三维降级状态机（P2：决策集中、纯逻辑可单测）。
- * Player 执行其输出的 Action；每次降级产出 FallbackTransition 供事件上报。
+ * FallbackMachine: a three-axis degradation state machine — tech × stream × quality
+ * (P2: decisions centralized, pure logic, unit-testable).
+ * The Player executes the Actions it outputs; each degradation emits a FallbackTransition for event reporting.
  */
 
 import type {
@@ -48,13 +49,13 @@ export interface FsmOutput {
   transition?: FallbackTransition;
 }
 
-/** 按能力过滤生成技术链（policy.techChain 可覆盖顺序）。 */
+/** Generate the tech chain filtered by capability (policy.techChain can override the order). */
 export function selectTechChain(
   codec: VideoCodec,
   capability: CapabilityProfile,
   policy: FallbackPolicy
 ): TechKind[] {
-  // wasm 为最终兜底：硬解链（按 codec 能力过滤）在前
+  // wasm is the final fallback: hardware-decode chain (filtered by codec capability) comes first
   const preferred: TechKind[] = ['webcodecs', 'mse', 'wasm'];
   const ordered = policy.techChain ? policy.techChain : preferred;
   const available = ordered.filter((tech) => {
@@ -65,11 +66,11 @@ export function selectTechChain(
       return codec === 'h264' ? capability.mseH264 : capability.mseH265;
     }
     if (tech === 'wasm') {
-      // 显式指定 techChain 视为专家模式：只要求 WebAssembly 存在（用于测试/强制软解）。
+      // An explicitly specified techChain counts as expert mode: only require WebAssembly to exist (for testing / forced software decode).
       const explicit = policy.techChain !== undefined;
       return capability.wasm && (policy.allowQualityFallback || explicit);
     }
-    return false; // whep 由专用 source 接入，不进降级链
+    return false; // WHEP is connected via a dedicated source and stays out of the fallback chain
   });
   return available;
 }
@@ -82,7 +83,7 @@ export class FallbackMachine {
   private capability: CapabilityProfile | null = null;
   private policy: FallbackPolicy | null = null;
   private restarts = 0;
-  /** 码流级降级只请求一次：declined 后不得重复请求（否则与宿主死循环） */
+  /** Stream-level degradation is requested only once: after a decline, never re-request (otherwise infinite loop with the host). */
   private streamFallbackTried = false;
   private streamFallbackCause: CTErrorCode = 'CODEC_MISMATCH';
 
@@ -152,8 +153,9 @@ export class FallbackMachine {
   private onReady(): FsmOutput {
     if (this.state === 'switching' || this.state === 'restarting') {
       this.state = 'running';
-      // 注意：restarts 不在此清零——连续看门狗重启的计数必须跨 ready 累积，
-      // 否则每次短暂恢复都会重置额度，maxInternalRestarts 永远触不到。
+      // Note: restarts is NOT reset here — the count of consecutive watchdog restarts must
+      // accumulate across ready events; otherwise every brief recovery would reset the budget
+      // and maxInternalRestarts would never be reached.
     }
     return { actions: [] };
   }
@@ -176,7 +178,7 @@ export class FallbackMachine {
     return this.degradeBeyondTechs(code, prevTech);
   }
 
-  /** 技术链耗尽：h265 → 码流级（请求宿主切 h264，仅一次）；其后清晰度级/终止。 */
+  /** Tech chain exhausted: h265 → stream level (ask the host to switch to h264, once only); then quality level / terminal. */
   private degradeBeyondTechs(code: CTErrorCode, prevTech: TechKind | null): FsmOutput {
     if (this.codec === 'h265' && this.policy?.allowStreamFallback && !this.streamFallbackTried) {
       this.streamFallbackTried = true;
@@ -188,7 +190,7 @@ export class FallbackMachine {
       };
     }
     if (this.policy?.allowQualityFallback && this.capability?.wasm && !this.techChain.includes('wasm')) {
-      // WASM 失败后再次触发 fatal 会进入终止状态。
+      // If wasm fails afterwards, the resulting fatal moves the FSM into the terminal state.
       this.techChain = [...this.techChain, 'wasm'];
       this.techIndex = this.techChain.length - 1;
       this.state = 'switching';
@@ -204,8 +206,9 @@ export class FallbackMachine {
   }
 
   private onCodecMismatch(): FsmOutput {
-    // 真实 SPS 探测失败：当前 codec 在硬解链上不可解。
-    // wasm 仍在链中时先降 wasm（技术级），链尽才走码流级——与 onFatal 同路径。
+    // Real SPS probe failed: the current codec is undecodable on the hardware chain.
+    // While wasm is still in the chain, degrade to wasm first (tech level); only after the chain
+    // is exhausted go to stream level — same path as onFatal.
     return this.onFatal('CODEC_MISMATCH');
   }
 

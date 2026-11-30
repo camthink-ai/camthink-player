@@ -1,7 +1,7 @@
 /**
- * WASM 内核隔离探针：验证 Decode 输入约定。
- * 用法：new Worker('/probe-kernel.js') → postMessage({cmd:'run', aus: number[][]})
- * 输出 {ev:'report', variant, ret, frames, lastDims}
+ * WASM kernel isolation probe: verifies the Decode input contract.
+ * Usage: new Worker('/probe-kernel.js') → postMessage({cmd:'run', aus: number[][]})
+ * Output: {ev:'report', variant, ret, frames, lastDims}
  */
 var ready = false;
 var cfg = null;

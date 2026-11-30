@@ -5,7 +5,7 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-/** catch (e) 场景下的统一错误文案。 */
+/** Unified error text for catch (e) scenarios. */
 export function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }

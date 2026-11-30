@@ -1,4 +1,4 @@
-/** dist 级验证：回放两轮（含 PTS 大幅回跳），断言两轮内部分别严格升序且重置生效。 */
+/** dist-level verification: replay two rounds (including a large PTS backtrack), asserting each round is strictly ascending internally and that the reset takes effect. */
 import fs from 'node:fs';
 import { createAutoAdapter, PtsReorderBuffer } from 'file:///C:/Users/admin/Desktop/ck-player/packages/player/dist/index.js';
 
@@ -20,12 +20,12 @@ for (const round of [0, 1]) {
 let discarded = 0;
 const reorder = new PtsReorderBuffer({ onDiscard: () => { discarded++; } });
 const releasedPts = [];
-let boundaryIdx = -1; // 第二轮首帧在释放流中的位置
+let boundaryIdx = -1; // position of round 2's first frame in the release stream
 let round2Seen = false;
 for (const f of frames) {
-  const isRound2 = f.seq >= 300 - firstIdr + firstIdr + (msgs.length - firstIdr) * 0 && f.pts90k !== undefined && false; // 用 pts 判定不可靠，改用序号
+  const isRound2 = f.seq >= 300 - firstIdr + firstIdr + (msgs.length - firstIdr) * 0 && f.pts90k !== undefined && false; // pts-based detection is unreliable; use the sequence number instead
 }
-// 简化：直接按 frames 顺序（帧 0..299 为第一轮，之后为第二轮）
+// simplified: just go by frames order (frames 0..299 are round 1, everything after is round 2)
 frames.forEach((f, idx) => {
   const rel = f.keyframe ? [...reorder.flushBefore(f.pts90k), ...reorder.push(f.pts90k, f.seq)] : reorder.push(f.pts90k, f.seq);
   if (idx >= msgs.length) round2Seen = true;

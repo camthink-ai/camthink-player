@@ -16,11 +16,11 @@ describe('NaluFramer（message 模式）', () => {
     expect(frames).toHaveLength(1);
     expect(frames.every((f) => f.codec === 'h264')).toBe(true);
     expect(frames[0].keyframe).toBe(true);
-    // 首帧含 SPS/PPS/IDR 三条 NALU
+    // the first frame contains three NALUs: SPS/PPS/IDR
     expect(frames[0].nalus.map((n) => n.type)).toEqual([7, 8, 5, 5, 5]);
-    // 规范帧：统一 4 字节起始码
+    // canonical frame: unified 4-byte start codes
     expect([...frames[0].data.slice(0, 4)]).toEqual([0, 0, 0, 1]);
-    // seq 单调
+    // seq is monotonic
     expect(frames.map((f) => f.seq)).toEqual([0]);
   });
 
@@ -75,15 +75,15 @@ describe('NaluFramer（stream 模式）', () => {
     const p1 = h264Nal(1, [3]);
     const whole = concatAll(sps, idr, p1);
 
-    const cut = sps.length + 3; // 截在 IDR 的起始码中间
+    const cut = sps.length + 3; // cut lands inside the IDR start code
     const first = framer.push(whole.subarray(0, cut));
     expect(first).toHaveLength(0);
 
-    // 补齐 IDR + P：P 为 partial，IDR 关闭不了（其后无完整 VCL）
+    // complete the IDR + P: P is partial and the IDR cannot be closed (no complete VCL follows it)
     const second = framer.push(whole.subarray(cut));
     expect(second).toHaveLength(0);
 
-    // 流结束：IDR 帧与 P 帧先后冲刷
+    // end of stream: the IDR frame and P frame are flushed one after the other
     const flush = framer.flush();
     expect(flush).toHaveLength(2);
     expect(flush[0].keyframe).toBe(true);
@@ -119,7 +119,7 @@ describe('AVCC 转换', () => {
 
   it('normalizeToAnnexB 三态', () => {
     const annexb = h264Nal(7, [1]);
-    expect(normalizeToAnnexB(annexb)).toBe(annexb); // AnnexB 直通
+    expect(normalizeToAnnexB(annexb)).toBe(annexb); // AnnexB passes through
     const fromAvcc = normalizeToAnnexB(new Uint8Array([0, 0, 0, 2, 0x67, 1]));
     expect([...fromAvcc]).toEqual([...annexb]);
   });

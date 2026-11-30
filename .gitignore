@@ -15,7 +15,7 @@ wasm-kernel-build/*
 !wasm-kernel-build/mt-probe.c
 !wasm-kernel-build/README.md
 
-# 抓流分析转储（重放/分析脚本本身入库）
+# Stream-capture analysis dumps (the replay/analysis scripts themselves stay tracked)
 apps/playground/backend/.runtime/*.bin
 apps/playground/backend/.runtime/*.hevc
 apps/playground/backend/.runtime/*.yuv

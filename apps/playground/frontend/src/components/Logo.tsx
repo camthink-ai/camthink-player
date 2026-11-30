@@ -1,4 +1,4 @@
-/** CT Player 标志：C 环（品牌/连接）+ 播放三角（视频），配色与测试台金色主题一致。 */
+/** CT Player logo: a C ring (brand/connection) + a play triangle (video); colors match the testbed's gold theme. */
 
 interface LogoProps {
   size?: number;

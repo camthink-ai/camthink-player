@@ -1,5 +1,5 @@
 // Bounded, ephemeral testbed-side frame metadata; never stores media payloads.
-// 前端 frontend/src/types.ts 中的 FrameRow/FrameLogResponse 与此结构保持镜像。
+// FrameRow/FrameLogResponse in frontend/src/types.ts mirror this structure.
 
 export type FrameOutcome = 'send-attempt' | 'injected-drop';
 

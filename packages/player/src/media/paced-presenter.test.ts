@@ -14,12 +14,12 @@ describe('PacedPresenter', () => {
       present: i => presented.push(i),
       discard: i => discarded.push(i),
     });
-    // 重排缓冲整组释放（槽 0..7，33.3ms 间隔）一次性入队
+    // the reorder buffer releases an entire group at once (slots 0..7, 33.3ms apart); all enqueued in one go
     p.push([0, 1, 2, 3, 4, 5, 6, 7].map(s => ({ pts: s * 3000, item: s })));
     expect(presented).toEqual([]);
     vi.advanceTimersByTime(100);
     expect(presented).toEqual([0]);
-    vi.advanceTimersByTime(250); // dueMs 含 1/3ms 小数，定时器按整毫秒向上取整
+    vi.advanceTimersByTime(250); // dueMs carries a fractional 1/3 ms; timers round up to whole milliseconds
     expect(presented).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(discarded).toEqual([]);
     expect(p.size).toBe(0);

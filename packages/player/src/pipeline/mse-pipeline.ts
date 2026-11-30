@@ -1,7 +1,7 @@
 /**
- * MSE 管道：EncodedFrame(AnnexB) → fMP4 remux → MediaSource → <video> 硬解。
- * H.264/H.265 双支持；SPS 变更整链路重建；H.265 MIME 探测失败 → CODEC_MISMATCH
- * （码流级降级信号，由 FallbackMachine 决策）。
+ * MSE pipeline: EncodedFrame(Annex B) → fMP4 remux → MediaSource → <video> hardware decode.
+ * Dual H.264/H.265 support; an SPS change rebuilds the whole chain; HEVC MIME probe failure → CODEC_MISMATCH
+ * (a stream-level degradation signal, decided by the FallbackMachine).
  */
 
 import type { EncodedFrame } from '../shared/types';
@@ -110,9 +110,9 @@ export class MsePipeline implements Pipeline {
       return;
     }
     if (this.codec === null) this.codec = frame.codec;
-    if (frame.codec !== this.codec) return; // 码流切换由 Player 层重建管道
+    if (frame.codec !== this.codec) return; // stream switching is handled by rebuilding the pipeline at the Player layer
 
-    // 参数集提取（基于索引，无重复扫描）
+    // Parameter-set extraction (index-based, no rescanning)
     let newSps: Uint8Array | null = null;
     let newPps: Uint8Array | null = null;
     let newVps: Uint8Array | null = null;
@@ -128,7 +128,7 @@ export class MsePipeline implements Pipeline {
         else if (type === 34) newPps = payload;
     }
 
-    // SPS 内容变化（分辨率/编码参数变更）→ 整链路重建
+    // SPS content change (resolution / encoder parameters changed) → rebuild the whole chain
     if (newSps) {
       if (this.sps && !bytesEqual(this.sps, newSps)) {
         log.info('SPS changed, rebuilding MSE chain');
@@ -146,7 +146,7 @@ export class MsePipeline implements Pipeline {
     if (newPps && !this.pps) this.pps = newPps;
     if (newVps && !this.vps) this.vps = newVps;
 
-    // 参数集齐备 → 建 init segment
+    // Parameter sets complete → build the init segment
     if (!this.initialized && this.sps && this.pps) {
       if (this.codec === 'h264') {
         const dims = parseH264SpsCodedSize(this.sps) ?? { width: 1920, height: 1080 };
@@ -162,7 +162,7 @@ export class MsePipeline implements Pipeline {
       } else if (this.vps && this.sps && this.pps) {
         const built = createHevcInitSegment(this.vps, this.sps, this.pps);
         if (!built) {
-          // 真实 SPS PTL 探测失败：本机 MSE 解不了这条流 → 码流级降级
+          // Real SPS PTL probe failed: local MSE cannot decode this stream → stream-level degradation
           log.warn('HEVC init failed (PTL probe or MIME unsupported)');
           this.ctx.onFatal('CODEC_MISMATCH', { codec: 'h265' });
           return;
@@ -178,14 +178,14 @@ export class MsePipeline implements Pipeline {
       }
     }
 
-    // 媒体片段
+    // Media segments
     if (this.recoveryTimer !== null) return;
     const hasVcl = frame.nalus.some((n) => (this.codec === 'h264' ? isH264Vcl(n.type) : isHevcVcl(n.type)));
     if (!this.initialized || !this.muxer || !hasVcl) return;
 
     if (!this.gotKeyframe) {
       if (!frame.keyframe) {
-        this.statsData.dropped += 1; // 首个 IDR 前丢弃（MSE 要求随机访问点起步）
+        this.statsData.dropped += 1; // dropped until the first IDR (MSE requires starting from a random access point)
         return;
       }
       this.gotKeyframe = true;
@@ -196,7 +196,7 @@ export class MsePipeline implements Pipeline {
       this.muxer.setFrameRate(timing.fps);
       this.lastFps = timing.fps;
     }
-    // 样本过滤：h264 去 SPS/PPS/SEI/AUD；h265 仅 VCL
+    // Sample filtering: h264 strips SPS/PPS/SEI/AUD; h265 keeps only VCL
     const filter =      this.codec === 'h264'
         ? (t: number) => t !== 7 && t !== 8 && t !== 6 && t !== 9
         : (t: number) => isHevcVcl(t);
@@ -224,7 +224,7 @@ export class MsePipeline implements Pipeline {
   }
 
   seek(sec: number): void {
-    // NaN = 跳 live edge（A/V 同步与直播恢复共用语义）
+    // NaN = jump to the live edge (shared semantics for A/V sync and live recovery)
     if (!Number.isFinite(sec)) {
       this.source?.seekToLiveEdge();
       return;

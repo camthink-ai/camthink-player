@@ -1,10 +1,10 @@
 /**
- * MseSource：MediaSource/SourceBuffer 状态机 + 批量 append + 追帧 + 缓冲裁剪。
- * 移植自底座项目 media.ts 与 ne301 iOS 策略：
- * - 代数（generation）守卫防旧 sourceopen 回调污染新一代
- * - 批量 append：一次 updateend 窗口内合并积压片段，避免生产端跑赢消费端
- * - 独立定时器做 remove（remove 在 updateend 内会递归触发 updateend）
- * - 后台标签丢帧 + 回前台 seek live edge（Chrome 后台暂停 video-only 媒体的对策）
+ * MseSource: MediaSource/SourceBuffer state machine + batched appends + frame chasing + buffer trimming.
+ * Ported from the foundation project's media.ts and the ne301 iOS strategy:
+ * - generation guards prevent stale sourceopen callbacks from polluting a new generation
+ * - batched appends: backlog segments are merged within one updateend window, so the producer cannot outrun the consumer
+ * - remove runs on an independent timer (remove inside updateend would recursively trigger updateend)
+ * - drop frames while the tab is backgrounded + seek to the live edge on returning to the foreground (countermeasure for Chrome pausing video-only media in background tabs)
  */
 
 import type { LatencyParams } from '../core/presets';
@@ -32,7 +32,7 @@ export class MseSource {
 
   private frameBuffer: Uint8Array[] = [];
 
-  /** 1=空闲可 append，0=updating 中 */
+  /** 1 = idle and appendable; 0 = updating */
   private updateend = 1;
 
   private generation = 0;
@@ -65,7 +65,7 @@ export class MseSource {
 
   private readonly cb: MseSourceCallbacks;
 
-  /** playback：全量缓冲、禁追帧/裁剪，后台持续灌数据 */
+  /** playback: full buffering, chasing/trimming disabled, keep feeding data in the background */
   private readonly playbackMode: boolean;
 
   private speed = 1;
@@ -92,14 +92,14 @@ export class MseSource {
     document.addEventListener('visibilitychange', this.onVisibilityChange);
   }
 
-  /** 建 MediaSource 并挂到 video.src；SourceBuffer 在 sourceopen 后创建。 */
+  /** Create the MediaSource and attach it to video.src; the SourceBuffer is created after sourceopen. */
   open(mimeCodec: string): boolean {
     const MS = MseSource.getMediaSourceCtor();
     if (!MS) {
       log.error('MediaSource not supported');
       return false;
     }
-    this.closeBuffer(); // 新流切换：清理旧 MS 状态防解码器串流
+    this.closeBuffer(); // stream switch: clear old MS state to prevent decoder cross-talk
     this.mimeCodec = mimeCodec;
     this.generation += 1;
     const gen = this.generation;
@@ -108,7 +108,7 @@ export class MseSource {
     try {
       const ms = new MS();
       this.mediaSource = ms;
-      // 旧 src 的错误事件可能排队——换 src 前先摘除，新 src 设置后再挂回
+      // error events from the old src may be queued — detach before swapping src and re-attach after the new src is set
       this.video.removeEventListener('error', this.onVideoError);
       if (this.video.src && this.video.src !== window.location.href) {
         try {
@@ -162,7 +162,7 @@ export class MseSource {
         this.cb.onFatal('DECODE_ERROR', { source: 'sourcebuffer' });
       });
       if (!this.playbackMode) {
-        this.startCleanupTimer(); // 回放：全量保留，不裁剪
+        this.startCleanupTimer(); // playback: buffer fully, no trimming
         this.startStallTimer();
       }
     } catch (err) {
@@ -171,12 +171,12 @@ export class MseSource {
     }
   }
 
-  /** 追帧：updateend 窗口内执行（lag 基于最新 buffered.end）。 */
+  /** Frame chasing: runs inside the updateend window (lag is based on the latest buffered.end). */
   private handleUpdateEnd(): void {
     this.updateend = 1;
     const sb = this.sourceBuffer;
     if (!sb || !this.mediaSource || this.mediaSource.readyState !== 'open') return;
-    if (this.suspended || this.playbackMode) return; // 回放：无追帧
+    if (this.suspended || this.playbackMode) return; // playback: no frame chasing
     try {
       const { buffered } = sb;
       if (buffered.length === 0) return;
@@ -214,12 +214,12 @@ export class MseSource {
     try {
       if (sb.updating) return;
     } catch {
-      return; // SourceBuffer 已被移除
+      return; // SourceBuffer already removed
     }
     if (this.mediaSource?.readyState !== 'open' || this.video.error) return;
     if (this.frameBuffer.length === 0) return;
 
-    // 队列上限：超限丢最老 30%（防后台/卡顿时积压无界增长）
+    // queue cap: when exceeded, drop the oldest 30% (prevents unbounded backlog growth in background tabs or during stalls)
     if (this.frameBuffer.length > this.params.maxPendingFrames) {
       const drop = Math.floor(this.params.maxPendingFrames * 0.3);
       this.frameBuffer.splice(0, drop);
@@ -243,7 +243,7 @@ export class MseSource {
             this.cb.onStarted();
           }
         }).catch(() => {
-          // 浏览器拒绝 autoplay（Chrome 省电暂停）：下次 append 或回前台重试
+          // browser refused autoplay (Chrome battery-saver pause): retried on the next append or when returning to the foreground
         });
       }
     } catch (err) {
@@ -252,7 +252,7 @@ export class MseSource {
     }
   }
 
-  /** 独立定时器裁剪窗口（remove 不得在 updateend 内做，会递归）。 */
+  /** Trim the buffer window on an independent timer (remove must not run inside updateend — it would recurse). */
   private startCleanupTimer(): void {
     this.stopCleanupTimer();
     this.cleanupTimer = setInterval(() => {
@@ -272,7 +272,7 @@ export class MseSource {
         const bufferEnd = buffered.end(buffered.length - 1);
         const removeEnd = bufferEnd - this.params.bufferWindowSec;
         if (removeEnd > bufferStart && this.video.currentTime > bufferStart) {
-          // 播放点前仅保留 0.5s（全 I 帧模式可随时从关键帧恢复）
+          // keep only 0.5s before the playhead (all-intra mode can resume from any keyframe at any time)
           const safeEnd = Math.min(removeEnd, this.video.currentTime - 0.5);
           if (safeEnd > bufferStart) {
             sb.remove(bufferStart, safeEnd);
@@ -321,7 +321,7 @@ export class MseSource {
   }
 
   append(data: Uint8Array): void {
-    // 回放模式：后台也要持续灌数据（全量缓冲供 seek）；直播才做后台丢弃
+    // playback mode: keep feeding data even in the background (full buffer for seeking); background dropping is live-only
     if (!this.playbackMode && (this.suspended || document.hidden) && this.mediaSource) return;
     this.lastInputAt = Date.now();
     if (this.frameBuffer.length > this.params.maxPendingFrames) {
@@ -359,7 +359,7 @@ export class MseSource {
     this.flushQueue();
   }
 
-  /** 回放：seek 到已缓冲内的任意时刻（秒） */
+  /** playback: seek to any position (in seconds) within the buffered range */
   seek(sec: number): void {
     const sb = this.sourceBuffer;
     if (!sb) return;
@@ -371,7 +371,7 @@ export class MseSource {
           return;
         }
       }
-      // 目标不在已缓冲区间：跳到最近边界（MSE 无未缓冲区的随机访问）
+      // target outside the buffered ranges: jump to the nearest boundary (MSE has no random access into unbuffered regions)
       const last = buffered.length - 1;
       if (last >= 0) {
         this.video.currentTime = sec < buffered.start(0) ? buffered.start(0) : buffered.end(last);
@@ -381,7 +381,7 @@ export class MseSource {
     }
   }
 
-  /** 回放：倍速（直播模式禁用，追帧策略独占 playbackRate） */
+  /** playback: speed control (disabled in live mode; the frame-chasing strategy owns playbackRate exclusively) */
   setSpeed(rate: number): void {
     if (!this.playbackMode) return;
     const r = Math.min(4, Math.max(0.25, rate));
@@ -440,7 +440,7 @@ export class MseSource {
     this.cb.onFatal('DECODE_ERROR', err);
   }
 
-  /** MSE 错误后的同流重建（保留 SPS/PPS 由 pipeline 持有，可立即重建省 1-2s 黑屏）。 */
+  /** Same-stream rebuild after an MSE error (the pipeline still holds the SPS/PPS, so an immediate rebuild saves 1-2s of black screen). */
   reset(): void {
     this.closeBuffer();
     this.frameBuffer = [];

@@ -2,11 +2,11 @@ import type { EncodedFrame, SourceAdapter } from '../shared/types';
 import { NaluFramer } from './base';
 
 export interface AnnexBAdapterOptions {
-  /** 'stream'（默认）：字节流可任意切断；'message'：每条消息自包含 AU */
+  /** 'stream' (default): the byte stream may be cut anywhere; 'message': each message is a self-contained AU */
   framing?: 'stream' | 'message';
 }
 
-/** 通用 AnnexB 裸流适配器（无帧头协议）。 */
+/** Generic Annex B raw-stream adapter (no frame-header protocol). */
 export function createAnnexbAdapter(options: AnnexBAdapterOptions = {}): SourceAdapter {
   const framer = new NaluFramer({ framing: options.framing ?? 'stream' });
   return {

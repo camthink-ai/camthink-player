@@ -1,6 +1,6 @@
 /**
- * HEVC (H.265) fMP4 封装（hvcC/hvc1）+ SPS PTL/分辨率解析 + MIME 探测。
- * 移植自底座项目 hevcMp4.ts。VPS/SPS/PPS 需含 2 字节 HEVC NAL 头。
+ * HEVC (H.265) fMP4 muxing (hvcC/hvc1) + SPS PTL/resolution parsing + MIME probing.
+ * Ported from the base project's hevcMp4.ts. VPS/SPS/PPS must include the 2-byte HEVC NAL header.
  */
 
 import {
@@ -14,7 +14,7 @@ import {
   writeU32BE,
 } from './mp4-boxes';
 
-/** 去除 emulation prevention（00 00 03）得到 RBSP（跳过 2 字节 NAL 头）。 */
+/** Strip emulation prevention (00 00 03) to get the RBSP (skipping the 2-byte NAL header). */
 function rbspFromNalUnit(nalWithHeader: Uint8Array): Uint8Array {
   if (nalWithHeader.length <= 2) return new Uint8Array(0);
   const out: number[] = [];
@@ -71,7 +71,7 @@ export interface HevcPtlInfo {
   generalLevelIdc: number;
 }
 
-/** 解析 SPS 的 general profile_tier_level。 */
+/** Parse the SPS general profile_tier_level. */
 export function parseHevcSpsPtl(spsNalWithHeader: Uint8Array): HevcPtlInfo | null {
   try {
     const rbsp = rbspFromNalUnit(spsNalWithHeader);
@@ -135,7 +135,7 @@ function skipProfileTierLevel(br: BitReader, maxSubLayersMinus1: number): void {
   }
 }
 
-/** 可见分辨率（含 conformance window 裁剪）；解析失败返回 null（猜尺寸比失败更糟）。 */
+/** Visible resolution (including conformance window cropping); returns null on parse failure (guessing dimensions is worse than failing). */
 export function parseHevcSpsResolution(
   spsNalWithHeader: Uint8Array
 ): { width: number; height: number } | null {
@@ -221,8 +221,8 @@ function buildHvcc(vps: Uint8Array, sps: Uint8Array, pps: Uint8Array, ptl: HevcP
 }
 
 /**
- * 从真实 SPS PTL 生成候选 MIME 并用 isTypeSupported 探测。
- * hvc1 优先（stsd 使用 hvc1 sample entry，hev1 MIME 与之错配会困扰部分解码器）。
+ * Generate candidate MIMEs from the real SPS PTL and probe them with isTypeSupported.
+ * hvc1 first (stsd uses an hvc1 sample entry; a mismatched hev1 MIME confuses some decoders).
  */
 export function pickHevcMimeCodec(ptl: HevcPtlInfo): string | null {
   if (typeof window === 'undefined') return null;
@@ -256,7 +256,7 @@ export interface HevcInitResult {
   mimeCodec: string;
 }
 
-/** VPS/SPS/PPS 齐 → init segment + 探测通过的 MIME；任一环节失败返回 null（→ 码流级降级信号）。 */
+/** VPS/SPS/PPS complete → init segment + the MIME that passed probing; any failed step returns null (→ bitstream-level fallback signal). */
 export function createHevcInitSegment(
   vps: Uint8Array,
   sps: Uint8Array,

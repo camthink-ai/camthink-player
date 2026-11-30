@@ -1,6 +1,7 @@
 /**
- * 传输 Worker：WebSocket 收流 + 内置适配器解析，帧以 transferable 零拷贝回传主线程。
- * 协议见 shared/types.ts 的 WorkerCommand / WorkerEvent。
+ * Transport Worker: WebSocket stream receiving + built-in adapter parsing; frames
+ * are posted back to the main thread zero-copy as transferables.
+ * See WorkerCommand / WorkerEvent in shared/types.ts for the protocol.
  */
 
 import { createBuiltinAdapter } from '../adapters/registry';

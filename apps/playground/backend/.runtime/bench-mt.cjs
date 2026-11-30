@@ -1,5 +1,5 @@
-/** MT 内核基准：headless Chrome（CDP）内 ST vs MT 解码耗时对比。
- *  页面需 COOP/COEP（vite 已配），headless Chrome 支持跨域隔离。 */
+/** MT kernel benchmark: ST vs MT decode-time comparison inside headless Chrome (CDP).
+ *  The page needs COOP/COEP (vite is configured); headless Chrome supports cross-origin isolation. */
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 
@@ -18,7 +18,7 @@ chrome.stderr.on('data', d => { const t = d.toString(); if (t.includes('CONSOLE'
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function main() {
-  // 等 CDP 就绪
+  // wait for CDP to be ready
   let targets = null;
   for (let i = 0; i < 30; i++) {
     await sleep(500);

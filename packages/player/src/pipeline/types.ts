@@ -21,7 +21,7 @@ export interface PipelineStats {
 export interface PipelineTimeline {
   durationMs: number | null;
   positionMs: number;
-  /** 已缓冲区间 [startSec, endSec] */
+  /** Buffered ranges [startSec, endSec] */
   ranges: Array<[number, number]>;
 }
 
@@ -30,14 +30,14 @@ export interface PipelineContext {
   latency: LatencyParams;
   objectFit: 'contain' | 'cover';
   mode: PlayMode;
-  /** WASM 内核配置（仅 wasm 管道使用） */
+  /** WASM kernel configuration (used by the wasm pipeline only) */
   wasm?: WasmKernelOptions;
   audioClock?: { getPts90k: () => number | null; maxDriftMs: number };
-  /** 致命错误 → FallbackMachine 决策 */
+  /** Fatal error → for FallbackMachine to decide */
   onFatal: (code: CTErrorCode, detail?: unknown) => void;
-  /** 首帧成功呈现 */
+  /** First frame successfully presented */
   onReady: () => void;
-  /** 可恢复解码错误（供 HealthMonitor 风暴计数） */
+  /** Recoverable decode error (for HealthMonitor burst counting) */
   onDecodeError?: () => void;
 }
 
@@ -45,13 +45,13 @@ export interface Pipeline {
   readonly tech: TechKind;
   init(): void;
   submit(frame: EncodedFrame): void;
-  /** 页面后台/宿主暂停 */
+  /** Page backgrounded / paused by the host */
   suspend(): void;
   resume(): void;
   stats(): PipelineStats;
-  /** 实时延迟信息（MSE 可得，Canvas 路径为 null） */
+  /** Live latency info (available for MSE; null on the Canvas path) */
   latencyInfo(): { latencyMs: number | null; bufferedMs: number | null };
-  /** 回放控制（仅 playback 模式的管道实现） */
+  /** Playback controls (implemented only by pipelines in playback mode) */
   seek?(sec: number): void;
   setSpeed?(rate: number): void;
   timeline?(): PipelineTimeline;

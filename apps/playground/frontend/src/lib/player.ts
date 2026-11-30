@@ -1,12 +1,13 @@
 /**
- * 播放器加载：运行时从 /dist/index.js（测试台直接提供播放器包的构建产物）
- * 动态加载，避免测试台打包时内嵌播放器；类型取自 workspace 中的 @camthink/player 包声明。
+ * Player loading: dynamically loaded at runtime from /dist/index.js (the testbed serves the player
+ * package's build output directly), so the testbed bundle does not embed the player; types come from
+ * the workspace's @camthink/player package declarations.
  */
 
 import type { CTPlayer } from '@camthink/player';
 
 export type PlayerModule = typeof import('@camthink/player');
-/** 回放时间轴（getTimeline 的返回类型）。 */
+/** Playback timeline (the return type of getTimeline). */
 export type PlayerTimeline = ReturnType<CTPlayer['getTimeline']>;
 
 export async function loadPlayer(): Promise<PlayerModule> {

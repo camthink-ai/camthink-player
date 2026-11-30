@@ -10,7 +10,7 @@ var g_pix = 0;
 var errorTimes = 0;
 var FFMpegContextCreate = Module.cwrap('FFMpegContextCreate', 'number', ['number', 'number', 'number']);
 var FFMpegContextDestroy = Module.cwrap('FFMpegContextDestroy', 'number', ['number']);
-// Decode 第二个参数是 C 指针，不能用 cwrap 的 'array'（容易导致 get data null）
+// Decode's second argument is a C pointer; cwrap's 'array' cannot be used here (it easily leads to "get data null")
 var DecodePtr = Module.cwrap('Decode', 'number', ['number', 'number', 'number']);
 var g_iChannelId = -1;
 var frameInfo = {
@@ -72,7 +72,7 @@ function Decoding(iChannelId, data, size) {
     if (data.byteLength !== undefined && data.byteLength < size) {
         size = data.byteLength;
     }
-    // 这份 decoder.js 未导出 free()，但导出了 av_malloc/av_free
+    // this decoder.js does not export free(), but it does export av_malloc/av_free
     var ptr = Module._av_malloc(size);
     if (!ptr) {
         console.log('Decoding skip: malloc failed, size=' + size);
@@ -132,7 +132,7 @@ function receiveMessage(event) {
             var iChannelId = message.iChannelId;
             if (!bInitFFmpeg) {
                 g_iChannelId = iChannelId;
-                // 与原始 Milesight 一致：Create(width, height, codetype)
+                // same as the original Milesight code: Create(width, height, codetype)
                 call_ffMpegcontext(frameInfo.width, frameInfo.height, message.data.codetype);
                 bInitFFmpeg = true;
             }

@@ -1,6 +1,7 @@
 /**
- * FFmpeg 实时编码推流：摄像头相同编码配置共享进程，其他输入各自启动进程。
- * 输入源：pattern（测试画面）/ camera（Windows DirectShow / macOS AVFoundation）/ file（dumps 目录循环编码）。
+ * FFmpeg live-encoding streamer: camera streams with identical encoding settings share one process;
+ * other inputs each spawn their own process.
+ * Input sources: pattern (test pattern) / camera (Windows DirectShow / macOS AVFoundation) / file (loop-encoded from the dumps directory).
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -46,9 +47,10 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
       const device = params.get('device');
       if (!device || device.length > 200 || /[\r\n]/.test(device)) throw new Error('camera name required');
       if (!['win32', 'darwin'].includes(process.platform)) throw new Error('camera input requires Windows or macOS');
-      // 必须显式请求采集分辨率：不传时 dshow 用设备默认格式（常见 640x480）采集，
-      // 再被 scale 放大 → "1080p 画质不是 1080p"。固定 30fps 使高分辨率下
-      // ffmpeg 选中 MJPEG（本设备 YUYV 1080p 仅 5fps）；fps 滤镜再换算到目标帧率。
+      // The capture resolution must be requested explicitly: without it, dshow captures in the
+      // device's default format (commonly 640x480) which scale then upscales → "1080p that isn't
+      // really 1080p". A fixed 30fps makes ffmpeg pick MJPEG at high resolutions (YUYV is only 5fps
+      // at 1080p on this device); the fps filter then converts to the target frame rate.
       if (process.platform === 'darwin') {
         input.push('-f', 'avfoundation', '-framerate', '30', '-video_size', `${width}x${height}`, '-i', `${device}:none`);
       } else {
@@ -99,9 +101,10 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
           if (socket?.readyState === 1) socket.close(1011, reason);
         }
       };
-      // 摄像头独占设备：切换编码参数时旧进程释放 dshow 有延迟，新进程常撞
-      // "Could not run graph (device already in use)"。启动期即失败时退避重试，
-      // 期间不惊动已订阅客户端（同 key 订阅者也继续复用本流对象）。
+      // Cameras are exclusive devices: when encoding parameters change, the old process takes a while
+      // to release dshow, and the new process often hits "Could not run graph (device already in use)".
+      // If it fails during startup, retry with backoff without disturbing subscribed clients in the
+      // meantime (subscribers of the same key keep reusing this stream object).
       const launch = () => {
         const spawnedAt = Date.now();
         const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -121,7 +124,7 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
             attempt += 1;
             console.error(`[live] camera device busy (attempt ${attempt}/5), retry in ${attempt * 400}ms`);
             setTimeout(() => {
-              // 重试窗口内客户端已全部离开：放弃并清理映射
+              // all clients left during the retry window: give up and clean up the mapping
               if (!current.clients.size || (key && cameraStreams.get(key) !== current)) {
                 if (key && cameraStreams.get(key) === current) cameraStreams.delete(key);
                 return;

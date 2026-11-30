@@ -1,4 +1,4 @@
-/** 端到端验证：真实抓包（300 条消息）→ 构建产物（dist）适配器 + 重排缓冲。 */
+/** End-to-end verification: real capture (300 messages) → built artifacts (dist) adapter + reorder buffer. */
 import fs from 'node:fs';
 import { createAutoAdapter, PtsReorderBuffer } from 'file:///C:/Users/admin/Desktop/ck-player/packages/player/dist/index.js';
 
@@ -9,7 +9,7 @@ for (let o = 0; o + 4 <= dump.length;) {
   msgs.push(dump.subarray(o, o + len)); o += len;
 }
 
-// 1) auto 适配器（前端默认路径）逐条喂数
+// 1) feed the auto adapter (the frontend default path) message by message
 const adapter = createAutoAdapter();
 const frames = [];
 let detecting = 0;
@@ -18,7 +18,7 @@ for (const m of msgs) {
   frames.push(...adapter.push(m));
 }
 
-// 2) 解码序输出 → 重排缓冲（模拟 wasm/hevcjs 渲染层收到的解码完成序）
+// 2) decode-order output → reorder buffer (simulating the decode-completion order the wasm/hevcjs render layer sees)
 const reorder = new PtsReorderBuffer();
 const released = [];
 let keyframes = 0;
@@ -28,10 +28,10 @@ for (const f of frames) {
   if (f.keyframe) keyframes++;
   for (const e of rel) released.push(e.pts);
 }
-const tail = reorder.flush().map(e => e.pts); // 流结束冲刷
+const tail = reorder.flush().map(e => e.pts); // end-of-stream flush
 released.push(...tail);
 
-// 3) 断言
+// 3) assertions
 let ascending = true;
 for (let i = 1; i < released.length; i++) if (((released[i] - released[i - 1]) | 0) <= 0) { ascending = false; break; }
 const sortedPts = [...new Set(frames.map(f => f.pts90k))].sort((a, b) => ((a - b) | 0));

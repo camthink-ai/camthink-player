@@ -3,7 +3,7 @@ import { H264Muxer, buildAvcConfigurationRecord } from './h264-muxer';
 import { HevcMuxer, parseHevcSpsPtl, parseHevcSpsResolution } from './hevc-muxer';
 import { parseH264SpsCodedSize, h264CodecString } from '../sps-h264';
 
-// ---- 位流构造器（构造可控的 SPS 测试向量） ----
+// ---- bitstream builder (constructs controllable SPS test vectors) ----
 
 class BitWriter {
   private bits: number[] = [];
@@ -33,7 +33,7 @@ class BitWriter {
   }
 }
 
-/** H.264 constrained-baseline SPS：320x192（profile 66 不走 high-profile 分支） */
+/** H.264 constrained-baseline SPS: 320x192 (profile 66 skips the high-profile branch) */
 function craftH264Sps(): Uint8Array {
   const bw = new BitWriter();
   bw.ue(0); // sps_id
@@ -42,13 +42,13 @@ function craftH264Sps(): Uint8Array {
   bw.ue(0); // log2_max_pic_order_cnt_lsb_minus4
   bw.ue(1); // max_num_ref_frames
   bw.bit(0); // gaps_in_frame_num_value_allowed_flag
-  bw.ue(19); // pic_width_in_mbs_minus1 → 20 宏块 → 320
+  bw.ue(19); // pic_width_in_mbs_minus1 → 20 macroblocks → 320
   bw.ue(11); // pic_height_in_map_units_minus1 → 12 → 192
   bw.bit(1); // frame_mbs_only_flag
   return new Uint8Array([0x67, 0x42, 0x00, 0x0a, ...bw.bytes()]);
 }
 
-/** HEVC Main profile SPS：320x240，level 93 */
+/** HEVC Main profile SPS: 320x240, level 93 */
 function craftHevcSps(): Uint8Array {
   const bw = new BitWriter();
   bw.bitsN(0, 4); // sps_video_parameter_set_id
@@ -68,7 +68,7 @@ function craftHevcSps(): Uint8Array {
   return new Uint8Array([0x42, 0x01, ...bw.bytes()]);
 }
 
-// ---- box 工具 ----
+// ---- box utilities ----
 
 function indexOfSeq(data: Uint8Array, seq: number[] | string): number {
   const needle = typeof seq === 'string' ? [...seq].map((c) => c.charCodeAt(0)) : seq;
@@ -123,16 +123,16 @@ describe('H264Muxer', () => {
     const muxer = new H264Muxer();
     const seg = muxer.createInitSegment(SPS, PPS, 320, 192);
     expect(seg.length).toBeGreaterThan(100);
-    expect(boxSize(seg, 0)).toBeLessThan(seg.length); // ftyp 是首 box
+    expect(boxSize(seg, 0)).toBeLessThan(seg.length); // ftyp is the first box
     expect(indexOfSeq(seg, 'moov')).toBeGreaterThan(0);
     expect(indexOfSeq(seg, 'avc1')).toBeGreaterThan(0);
     const avccPos = indexOfSeq(seg, 'avcC');
     expect(avccPos).toBeGreaterThan(0);
-    // avcC 内容区从 box 头后开始，SPS 长度前缀 + SPS 字节
+    // avcC content starts after the box header: SPS length prefix + SPS bytes
     const spsPos = indexOfSeq(seg, [...SPS]);
     expect(spsPos).toBeGreaterThan(avccPos);
     expect(seg[spsPos - 2]).toBe(0);
-    expect(seg[spsPos - 1]).toBe(SPS.length); // 2 字节长度前缀
+    expect(seg[spsPos - 1]).toBe(SPS.length); // 2-byte length prefix
   });
 
   it('media segment：moof(100B) + mdat，tfdt/trun 字段正确', () => {
@@ -141,26 +141,26 @@ describe('H264Muxer', () => {
     const sample = new Uint8Array([0, 0, 0, 4, 0x65, 1, 2, 3, 4]);
     const seg = muxer.createMediaSegment(sample, true, 9000, -100);
 
-    // box = size(4B) + type(4B)：moof 类型串在偏移 4
+    // box = size(4B) + type(4B): the moof type string sits at offset 4
     expect(indexOfSeq(seg, 'moof')).toBe(4);
-    expect(boxSize(seg, 0)).toBe(100); // 布局常量：trun data_offset 依赖
+    expect(boxSize(seg, 0)).toBe(100); // layout constant: trun data_offset depends on it
     const mdatTypePos = indexOfSeq(seg, 'mdat');
     expect(mdatTypePos).toBe(104);
     expect(boxSize(seg, mdatTypePos - 4)).toBe(8 + sample.length);
     expect([...seg.subarray(mdatTypePos + 4)]).toEqual([...sample]);
 
-    // tfdt：typePos 后是 version/flags(4B) + baseMediaDecodeTime(4B)
+    // tfdt: after typePos come version/flags(4B) + baseMediaDecodeTime(4B)
     const tfdtPos = indexOfSeq(seg, 'tfdt');
     const dv = new DataView(seg.buffer, seg.byteOffset, seg.byteLength);
     expect(dv.getUint8(tfdtPos + 4)).toBe(0); // version 0
     expect(dv.getUint32(tfdtPos + 8, false)).toBe(9000);
 
-    // trun v1：flags=0xf01，CTO 负值二进制补码
-    // content 布局：count@+8 data_offset@+12 duration@+16 size@+20 flags@+24 cto@+28
+    // trun v1: flags=0xf01, negative CTO in two's complement
+    // content layout: count@+8 data_offset@+12 duration@+16 size@+20 flags@+24 cto@+28
     const trunPos = indexOfSeq(seg, 'trun');
-    expect(dv.getUint8(trunPos + 4)).toBe(1); // version 1（signed CTO）
+    expect(dv.getUint8(trunPos + 4)).toBe(1); // version 1 (signed CTO)
     expect(dv.getUint32(trunPos + 4, false) & 0xffffff).toBe(0xf01);
-    expect(dv.getUint32(trunPos + 12, false)).toBe(108); // data_offset = moof(100) + mdat 头(8)
+    expect(dv.getUint32(trunPos + 12, false)).toBe(108); // data_offset = moof(100) + mdat header(8)
     expect(dv.getUint32(trunPos + 16, false)).toBe(3600); // duration = 90000/25
     expect(dv.getUint32(trunPos + 20, false)).toBe(sample.length);
     expect(dv.getUint32(trunPos + 24, false)).toBe(0x02000000); // key sample
@@ -174,7 +174,7 @@ describe('H264Muxer', () => {
     expect(record[2]).toBe(0x00);
     expect(record[3]).toBe(0x0a);
     expect(record[4]).toBe(0xff); // lengthSizeMinusOne
-    expect(record[5]).toBe(0xe1); // 1 个 SPS
+    expect(record[5]).toBe(0xe1); // one SPS
     expect(record[6]).toBe(0);
     expect(record[7]).toBe(SPS.length);
   });

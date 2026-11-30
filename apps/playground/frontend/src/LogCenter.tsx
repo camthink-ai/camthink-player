@@ -25,7 +25,7 @@ const val = (value: unknown): string | number => value === null || value === und
 
 interface LogCenterProps {
   records: { current: RecordItem[] };
-  /** 仅用于触发预览刷新的事件版本号。 */
+  /** Event version number used only to trigger preview refreshes. */
   revision: LogEntry[];
   statsRevision: CTStats | null;
   captureId: string | null;
@@ -91,7 +91,7 @@ export function LogCenter({ records, revision, statsRevision, captureId }: LogCe
     } finally { if (!signal?.aborted) setLoading(false); }
   }, [captureId]);
 
-  /** 导出完整推流端帧快照（与原顶栏“帧日志”一致：点击时重新拉取，停止后仍可导出）。 */
+  /** Export the full streamer-side frame snapshot (same as the original top-bar "frame log": re-fetched on click, still exportable after stopping). */
   const exportFrames = useCallback(async () => {
     if (!captureId) { setFrameError('当前测试没有推流端帧记录；外部 WebSocket 流不支持导出。'); return; }
     setFrameError('');

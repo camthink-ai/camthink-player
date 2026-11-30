@@ -25,7 +25,7 @@ test('camera clients share an encoder and reconnect without reopening the device
   mock.module('node:child_process', {
     namedExports: {
       spawn: () => { const child = new FakeProcess(); children.push(child); return child; },
-      // ffmpeg-pids.ts 的进程收割用到 spawnSync（测试环境无可杀进程，返回空输出即可）
+      // ffmpeg-pids.ts uses spawnSync for process reaping (nothing to kill in the test environment; empty output is fine)
       spawnSync: () => ({ stdout: '', status: 0 }),
     },
   });

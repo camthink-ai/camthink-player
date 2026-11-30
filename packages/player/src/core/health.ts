@@ -1,7 +1,7 @@
 /**
- * HealthMonitor：运行时只读旁路采样（P3：不做决策，只发信号）。
- * - stall：传输在线但持续无帧（页面隐藏豁免）
- * - 错误风暴：10 秒窗口内 ≥3 次解码错误
+ * HealthMonitor: read-only sideband sampling at runtime (P3: makes no decisions, only emits signals).
+ * - stall: transport is online but no frames keep arriving (page-hidden exempt)
+ * - error burst: ≥3 decode errors within a 10-second window
  */
 
 import { createLogger } from '../shared/log';
@@ -9,13 +9,13 @@ import { createLogger } from '../shared/log';
 const log = createLogger('health');
 
 export interface HealthMonitorOptions {
-  /** 无帧判定窗口（ms），默认 5000 */
+  /** No-frame judgment window (ms), default 5000 */
   stallMs?: number;
   now?: () => number;
   isHidden?: () => boolean;
   onStall?: () => void;
   onErrorBurst?: () => void;
-  /** 采样间隔（ms），默认 1000 */
+  /** Sampling interval (ms), default 1000 */
   tickMs?: number;
 }
 
@@ -34,7 +34,7 @@ export class HealthMonitor {
   private stalled = false;
   private errorTimestamps: number[] = [];
   private burstFired = false;
-  /** 由 Player 注入：传输当前是否在线（未耗尽重试） */
+  /** Injected by the Player: whether the transport is currently online (retries not exhausted) */
   isOpen = false;
 
   constructor(opts: HealthMonitorOptions = {}) {
@@ -82,7 +82,7 @@ export class HealthMonitor {
     }
   }
 
-  /** 供测试与手动采样。 */
+  /** For tests and manual sampling. */
   tick(): void {
     if (!this.isOpen) return;
     if (this.isHidden()) return;

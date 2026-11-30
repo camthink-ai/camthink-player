@@ -1,6 +1,7 @@
 /**
- * 裸流 dump 推流：/stream 连接按 fps 节奏循环发送 dumps 目录下的 AnnexB 文件。
- * 单流槽位语义：同 file 的新连接以 1008 'Connection replaced' 顶掉旧连接（测试 superseded 路径）。
+ * Raw dump streaming: /stream connections loop through Annex B files in the dumps directory at the requested fps.
+ * Single-stream slot semantics: a new connection for the same file kicks out the old one with 1008 'Connection replaced'
+ * (exercises the superseded path).
  */
 
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ interface AccessUnit {
   hasVcl: boolean;
 }
 
-// ---- AnnexB → AU 切分（与前端 NaluFramer 同款 VCL 边界启发式） ----
+// ---- Annex B → AU splitting (same VCL-boundary heuristic as the frontend NaluFramer) ----
 
 function findStartCode(data: Uint8Array, from: number): { pos: number; len: number } | null {
   for (let i = from; i + 3 <= data.length; i++) {
@@ -83,7 +84,7 @@ function buildMessage(au: AccessUnit, adapter: string, _keyframe: boolean, pts90
   return payload;
 }
 
-// ---- 单流槽位：file → 活跃连接 ----
+// ---- single-stream slots: file → active connection ----
 const slots = new Map<string, WebSocket>();
 
 export function startDumpStream(ws: WebSocket, params: URLSearchParams, dumps: string) {
@@ -105,14 +106,14 @@ export function startDumpStream(ws: WebSocket, params: URLSearchParams, dumps: s
     return;
   }
 
-  // 单流槽位：顶掉旧连接（契约：服务端立即发 IDR 起步）
+  // single-stream slot: kick out the old connection (contract: the server starts by immediately sending an IDR)
   const prev = slots.get(file);
   if (prev && prev.readyState === 1) prev.close(1008, 'Connection replaced');
   slots.set(file, ws);
 
   console.log(`[testbed] stream ${file} (${codec}, ${aus.length} AU, ${keyframeAus.length} key) adapter=${adapter} fps=${fps} mode=${mode}`);
 
-  // 从第一个关键帧 AU 起（随机访问点起步契约）
+  // start from the first keyframe AU (random-access-point start contract)
   const startIdx = aus.indexOf(keyframeAus[0]);
   let idx = startIdx;
   let tick = 0;
@@ -126,7 +127,8 @@ export function startDumpStream(ws: WebSocket, params: URLSearchParams, dumps: s
   };
 
   if (mode === 'playback') {
-    // 回放模式：真实媒体时间轴（pts = AU 序号 × 帧间隔），快速整段推送供 MSE 全量缓冲与 seek
+    // playback mode: a real media timeline (pts = AU index × frame interval); push the whole file quickly
+    // so MSE can buffer everything and support seeking
     let i = startIdx;
     const push = () => {
       if (ws.readyState !== 1) return;

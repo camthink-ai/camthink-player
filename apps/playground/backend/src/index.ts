@@ -1,10 +1,10 @@
 /**
- * player testbed：假设备服务器入口。
- * - HTTP：/api/*（健康检查、摄像头列表、帧日志）、/dist/*（播放器构建产物）、
- *   /legacy/* 与 /probe-kernel.js（历史对照与 WASM 内核探针）
- * - WS：/stream（裸流 dump 推流）、/live（FFmpeg 实时编码）、/audio/*（测试音与对讲）
+ * player testbed: fake-device server entry point.
+ * - HTTP: /api/* (health check, camera list, frame logs), /dist/* (player build output),
+ *   /legacy/* and /probe-kernel.js (historical comparison and the WASM kernel probe)
+ * - WS: /stream (raw dump streaming), /live (FFmpeg live encoding), /audio/* (test tone and talkback)
  *
- * dump 生成（ffmpeg）：
+ * dump generation (ffmpeg):
  *   ffmpeg -i input.mp4 -an -c:v copy -bsf:v h264_mp4toannexb -f h264 dumps/sample.h264
  *   ffmpeg -i input.mp4 -an -c:v copy -bsf:v hevc_mp4toannexb -f hevc dumps/sample.h265
  */
@@ -30,7 +30,7 @@ const DUMPS = path.join(PACKAGE_ROOT, 'dumps');
 const PLAYER_ROOT = path.resolve(process.env.CT_PLAYER_ROOT || path.join(PACKAGE_ROOT, '..', '..', '..', 'packages', 'player'));
 const PLAYER_DIST = path.join(PLAYER_ROOT, 'dist');
 
-// ---- HTTP 静态服务 ----
+// ---- HTTP static serving ----
 
 const MIME: Record<string, string> = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 'text/html', '.map': 'application/json', '.css': 'text/css', '.wasm': 'application/wasm' };
 
@@ -88,8 +88,8 @@ server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) =
 });
 
 /**
- * 实验用相机 WS 反向代理：/cam/<远端路径>?<query> → wss://<CAM_PROXY_TARGET>/<远端路径>?<query>
- * 绕过浏览器对自签名证书的拒绝（后端侧 rejectUnauthorized:false）。
+ * Experimental camera WS reverse proxy: /cam/<remote path>?<query> → wss://<CAM_PROXY_TARGET>/<remote path>?<query>
+ * Bypasses the browser's rejection of self-signed certificates (backend-side rejectUnauthorized:false).
  */
 const CAM_PROXY_TARGET = process.env.CAM_PROXY_TARGET || 'wss://192.168.67.216';
 

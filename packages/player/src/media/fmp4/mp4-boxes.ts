@@ -1,6 +1,7 @@
 /**
- * ISO-BMFF box 构建器（fMP4 remuxer 共用）。
- * 字节布局移植自底座项目（经真机 MSE 验证的布局，勿随意改动）。
+ * ISO-BMFF box builders (shared by the fMP4 remuxers).
+ * The byte layout is ported from the base project (validated against real-device MSE;
+ * do not change it casually).
  */
 
 export function writeU32BE(arr: Uint8Array, offset: number, value: number): void {
@@ -63,7 +64,7 @@ export function ftyp(major: string, minor: number, compatible: string[]): Uint8A
   return box('ftyp', content);
 }
 
-// ---- init segment 公共结构（avc1/hvc1 仅 sample entry 不同） ----
+// ---- Common init segment structure (avc1/hvc1 differ only in the sample entry) ----
 
 function stsd(sampleEntry: Uint8Array): Uint8Array {
   return fullBox('stsd', 0, 0, concat(new Uint8Array([0, 0, 0, 1]), sampleEntry));
@@ -137,7 +138,7 @@ function trex(): Uint8Array {
   return fullBox('trex', 0, 0, content);
 }
 
-/** Visual sample entry（avc1/hvc1 共用骨架，78 字节头 + 子 box）。 */
+/** Visual sample entry (shared avc1/hvc1 skeleton: 78-byte header + child box). */
 export function visualSampleEntry(type: string, codecBox: Uint8Array, width: number, height: number): Uint8Array {
   const content = new Uint8Array(78 + codecBox.length);
   writeU16BE(content, 6, 1); // data_reference_index
@@ -166,7 +167,7 @@ export function createInitSegmentBoxes(
   return concat(ftypBox, moovBox);
 }
 
-// ---- media segment（moof + mdat，两 codec 完全一致） ----
+// ---- media segment (moof + mdat, identical for both codecs) ----
 
 function mfhd(seq: number): Uint8Array {
   const content = new Uint8Array(4);
@@ -190,14 +191,15 @@ function trun(duration: number, keyframe: boolean, offset: number, sampleSize: n
   writeU32BE(content, 4, offset); // data_offset
   writeU32BE(content, 8, duration);
   writeU32BE(content, 12, sampleSize);
-  // key: non-sync sample 前导结构与底座一致
+  // key: the non-sync sample leading-flags structure matches the base project
   writeU32BE(content, 16, keyframe ? 0x02000000 : 0x01010000);
-  // CTO 为有符号 int32（B 帧 PTS<DTS 为负，二进制补码承载），trun v1 解释为 signed
+  // CTO is a signed int32 (negative when PTS<DTS for B-frames, carried as two's
+  // complement); trun v1 interprets it as signed
   writeU32BE(content, 20, cto < 0 ? cto >>> 0 : cto);
   return fullBox('trun', 1, 0xf01, content);
 }
 
-/** moof 布局：8 + 16(mfhd) + 76(traf) = 100 字节（data_offset 依赖此常量）。 */
+/** moof layout: 8 + 16(mfhd) + 76(traf) = 100 bytes (data_offset depends on this constant). */
 const MOOF_LEN = 100;
 
 export function createMediaSegmentBoxes(
@@ -218,15 +220,15 @@ export function createMediaSegmentBoxes(
   return concat(moofBox, box('mdat', sample));
 }
 
-/** 分片 muxer 公共状态机（seq/duration/baseDecodeTime/时间戳策略）。 */
+/** Common state machine for the fragment muxers (seq/duration/baseDecodeTime/timestamp policy). */
 export abstract class FragmentMuxerBase {
   protected seq = 0;
-  protected duration = 3000; // 90kHz，30fps 默认
+  protected duration = 3000; // 90kHz, 30fps default
   private baseDecodeTime = 0;
 
   setFrameRate(fps: number): void {
     const next = 90000 / fps;
-    // 变化小于 ~1ms 忽略，避免频繁重写
+    // Ignore changes below ~1ms to avoid frequent rewrites
     if (Math.abs(next - this.duration) > 100) {
       this.duration = next;
     }
@@ -245,7 +247,8 @@ export abstract class FragmentMuxerBase {
     this.seq += 1;
     let decodeTime: number;
     if (timestamp90kHz !== undefined) {
-      // 直接使用时间轴：平滑会制造断档，破坏 GOP>1 的 P 帧解码（底座结论）
+      // Use the timeline directly: smoothing would create gaps and break decoding of
+      // P-frames with GOP>1 (base project finding)
       decodeTime = timestamp90kHz;
     } else {
       decodeTime = this.baseDecodeTime;

@@ -1,6 +1,6 @@
 /**
- * NALU 工具：扫描、codec 嗅探、关键帧判定、AnnexB↔AVCC 转换。
- * 全库只在这里扫描 start code（P1：解析一次，处处复用）。
+ * NALU utilities: scanning, codec sniffing, keyframe detection, AnnexB↔AVCC conversion.
+ * The start code is scanned only here in the whole library (P1: parse once, reuse everywhere).
  */
 
 import type { EncodedFrame, VideoCodec } from '../shared/types';
@@ -22,7 +22,7 @@ export const HEVC_NAL_TYPE = {
   IDR_N_LP: 20,
 } as const;
 
-/** HEVC IRAP（BLA/IDR/CRA，16..23）均视为随机访问点。 */
+/** All HEVC IRAP NALUs (BLA/IDR/CRA, 16..23) are treated as random access points. */
 export function isHevcRap(type: number): boolean {
   return type >= 16 && type <= 23;
 }
@@ -35,25 +35,25 @@ export function isHevcVcl(type: number): boolean {
   return (type >= 0 && type <= 9) || (type >= 16 && type <= 21);
 }
 
-/** 扫描结果：一条 NALU 的定位信息（兼容 3/4 字节起始码）。 */
+/** Scan result: location info for one NALU (handles both 3/4-byte start codes). */
 export interface ScannedNalu {
-  /** 起始码首字节偏移 */
+  /** Offset of the first byte of the start code */
   start: number;
-  /** 起始码长度（3 或 4） */
+  /** Start code length (3 or 4) */
   codeLen: number;
-  /** NALU 头部字节偏移（不含起始码） */
+  /** Offset of the NALU header byte (excluding the start code) */
   header: number;
-  /** 到下一条起始码（或缓冲尾）为止的负载长度 */
+  /** Payload length up to the next start code (or the end of the buffer) */
   payloadLen: number;
-  /** h264: header&0x1f；需结合 codec 语境解释 */
+  /** h264: header&0x1f; must be interpreted in codec context */
   rawHeader: number;
-  /** 距缓冲尾是否完整收到（true=被截断） */
+  /** Whether the NALU is fully received as of the buffer tail (true = truncated) */
   partial: boolean;
 }
 
 function findStartCode(data: Uint8Array, from: number): { pos: number; codeLen: number } | null {
   for (let i = from; i + 3 <= data.length; i++) {
-    // 先判 4 字节：00 00 00 01 在 3 字节检测下会被误报在 i+1 处
+    // Check the 4-byte form first: 00 00 00 01 would be falsely reported at i+1 by the 3-byte check
     if (i + 4 <= data.length && data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 0 && data[i + 3] === 1) {
       return { pos: i, codeLen: 4 };
     }
@@ -65,9 +65,10 @@ function findStartCode(data: Uint8Array, from: number): { pos: number; codeLen: 
 }
 
 /**
- * 扫描 AnnexB 缓冲中的所有 NALU（兼容 3/4 字节起始码）。
- * 最后一条若没有后续起始码界定，标记 partial=true（可能被传输截断），
- * 由调用者决定保留拼接还是按完整处理。
+ * Scan all NALUs in an AnnexB buffer (handles both 3/4-byte start codes).
+ * If the last NALU has no following start code to delimit it, partial=true is set
+ * (it may have been truncated in transit); the caller decides whether to keep it for
+ * concatenation or treat it as complete.
  */
 export function scanAnnexBNalus(data: Uint8Array): ScannedNalu[] {
   const out: ScannedNalu[] = [];
@@ -79,7 +80,7 @@ export function scanAnnexBNalus(data: Uint8Array): ScannedNalu[] {
     let partial = true;
     if (next) {
       end = next.pos;
-      // 起始码前方的连续零属于起始码前导（有效 RBSP 不会以 00 00 结尾）
+      // Trailing zeros before a start code belong to the start code prefix (a valid RBSP never ends with 00 00)
       while (end > header && data[end - 1] === 0) end--;
       partial = false;
     }
@@ -97,29 +98,32 @@ export function scanAnnexBNalus(data: Uint8Array): ScannedNalu[] {
 }
 
 /**
- * 单条 NALU 头部的 codec 提示（移植自底座项目 sniffCodecIfUnknown）。
- * SPS/PPS/VPS 字节特征明确；切片 NALU 有歧义，返回 null 由上层沿用已知状态。
+ * Codec hint from a single NALU header (ported from the base project's sniffCodecIfUnknown).
+ * SPS/PPS/VPS byte signatures are unambiguous; slice NALUs are ambiguous, so null is
+ * returned and the upper layer keeps the known state.
  */
 export function nalCodecHint(rawHeader: number): VideoCodec | null {
-  if (rawHeader & 0x80) return null; // forbidden_zero_bit 必须为 0
+  if (rawHeader & 0x80) return null; // forbidden_zero_bit must be 0
   const h264t = rawHeader & 0x1f;
   const h264Ref = (rawHeader >> 5) & 0x3;
   const hevcT = (rawHeader >> 1) & 0x3f;
-  // h264 参数集：type 7/8 且 ref_idc>0。头字节不一定是 0x67/0x68——
-  // 实测设备（WSFS 协议）发 0x27/0x28（ref_idc=1），必须按类型语义判定。
-  // h265 参数集头字节 0x40/0x42/0x44 的低 5 位是 0/2/4，与 type 7/8 不冲突。
+  // h264 parameter sets: type 7/8 with ref_idc>0. The header byte is not necessarily
+  // 0x67/0x68 -- observed devices (WSFS protocol) send 0x27/0x28 (ref_idc=1), so this
+  // must be judged by the type semantics. The low 5 bits of h265 parameter-set header
+  // bytes 0x40/0x42/0x44 are 0/2/4, which do not collide with types 7/8.
   if (h264Ref > 0 && (h264t === 7 || h264t === 8)) return 'h264';
   if (hevcT >= 32 && hevcT <= 34) {
-    // 6 比特对齐特征强于 5 比特歧义（h265 参数集优先判定）
+    // The 6-bit aligned signature beats the 5-bit ambiguity (h265 parameter sets are checked first)
     if (rawHeader === 0x40 || rawHeader === 0x42 || rawHeader === 0x44) return 'h265';
-    if (h264t >= 1 && h264t <= 5) return null; // 切片：歧义，交由连续性
+    if (h264t >= 1 && h264t <= 5) return null; // slice: ambiguous, defer to continuity
     if (h264t === 0) return 'h265';
   }
   return null;
 }
 
 /**
- * AVCC 单 NAL 判定：首 4 字节大端长度恰好等于剩余负载（底座项目同款协议约定）。
+ * Single-NAL AVCC detection: the big-endian length in the first 4 bytes exactly equals
+ * the remaining payload (the same protocol convention as the base project).
  */
 export function isSingleAvccNalu(data: Uint8Array): boolean {
   if (data.length < 5) return false;
@@ -128,7 +132,7 @@ export function isSingleAvccNalu(data: Uint8Array): boolean {
   return first > 0 && first + 4 === data.length;
 }
 
-/** AnnexB 帧 → AVCC 字节流（4 字节长度前缀）。基于 nalus 索引，不再扫描。 */
+/** AnnexB frame → AVCC byte stream (4-byte length prefixes). Uses the nalus index; no rescanning. */
 export function frameToAvcc(frame: EncodedFrame, filter?: (type: number) => boolean): Uint8Array {
   const selected: number[] = [];
   let total = 0;
@@ -155,7 +159,7 @@ export function frameToAvcc(frame: EncodedFrame, filter?: (type: number) => bool
   return out;
 }
 
-/** 取第 i 条 NALU 的负载（不含起始码）副本。 */
+/** Return a copy of the payload (excluding the start code) of the i-th NALU. */
 export function naluPayload(frame: EncodedFrame, i: number): Uint8Array {
   const n = frame.nalus[i];
   if (!n) return new Uint8Array(0);

@@ -125,7 +125,8 @@ export class PcmAudioChannel {
     this.node.connect(this.ctx.destination);
     if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => undefined);
     this.connect();
-    // 主线程泵：环缓冲 → worklet（限幅防 worklet 内积压）
+    // Main-thread pump: ring buffer → worklet (rate-limited to prevent
+    // buildup inside the worklet)
     this.timer = setInterval(() => this.pump(), 100);
   }
 
@@ -172,7 +173,8 @@ export class PcmAudioChannel {
 
   private pump(): void {
     if (!this.node || this.closed) return;
-    // worklet 端自带预缓冲与上限，主线程按到达顺序转发即可
+    // The worklet side has its own prebuffer and cap; the main thread just
+    // forwards chunks in arrival order
     while (this.ring.bufferedFrames > 0) {
       const chunk = this.ring.pull(this.ring.bufferedFrames)!;
       this.node.port.postMessage({ chunk }, [chunk.buffer]);

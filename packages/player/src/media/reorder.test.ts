@@ -3,24 +3,24 @@ import { PtsReorderBuffer } from './reorder';
 
 describe('PtsReorderBuffer', () => {
   it('解码序到达、按 PTS 升序释放（Hailo 实测乱序形态）', () => {
-    // 实抓槽位图（槽=3000 ticks），窗口 30000 = 实测最大回退深度
+    // Real-stream slot map (slot = 3000 ticks); window 30000 = measured max backward depth
     const buf = new PtsReorderBuffer<number>({ releaseWindowTicks: 30000, maxDepth: 16 });
     const ptsOf = (slot: number) => slot * 3000;
-    // 组 0 到达序：10 4 1 0 3 7 6 9
+    // Group 0 arrival order: 10 4 1 0 3 7 6 9
     expect(buf.push(ptsOf(10), 10)).toEqual([]);
     expect(buf.push(ptsOf(4), 4)).toEqual([]);
-    expect(buf.push(ptsOf(1), 1)).toEqual([]); // 落后 27000 < 窗口
-    // 0 到达：落后 30000 ≥ 窗口 → 只释放 0（1 落后 27000 仍持有）
+    expect(buf.push(ptsOf(1), 1)).toEqual([]); // lag 27000 < window
+    // 0 arrives: lag 30000 >= window → release only 0 (1 still held at lag 27000)
     expect(buf.push(ptsOf(0), 0).map(e => e.item)).toEqual([0]);
     expect(buf.push(ptsOf(3), 3)).toEqual([]);
     expect(buf.push(ptsOf(7), 7)).toEqual([]);
     expect(buf.push(ptsOf(6), 6)).toEqual([]);
     expect(buf.push(ptsOf(9), 9)).toEqual([]);
     expect(buf.size).toBe(7); // 1 3 4 6 7 9 10
-    // 组 1 首帧（组最大 22）到达：整组释放，按 PTS 升序
+    // First frame of group 1 (group max 22) arrives: the whole group is released in ascending PTS order
     const burst = buf.push(ptsOf(22), 22);
     expect(burst.map(e => e.item)).toEqual([1, 3, 4, 6, 7, 9, 10]);
-    // 组 1 中段：12 到达时落后 30000 → 自释放
+    // Mid group 1: lag is 30000 when 12 arrives → self-release
     expect(buf.push(ptsOf(16), 16)).toEqual([]);
     expect(buf.push(ptsOf(13), 13)).toEqual([]);
     expect(buf.push(ptsOf(12), 12).map(e => e.item)).toEqual([12]);
@@ -42,7 +42,7 @@ describe('PtsReorderBuffer', () => {
     buf.push(6000, 6);
     expect(buf.flushBefore(12000).map(e => e.item)).toEqual([3, 6, 9]);
     expect(buf.size).toBe(0);
-    // 同 PTS 不冲刷（严格早于）
+    // Same PTS is not flushed (strictly earlier than)
     buf.push(12000, 12);
     expect(buf.flushBefore(12000)).toEqual([]);
     expect(buf.size).toBe(1);
@@ -52,8 +52,8 @@ describe('PtsReorderBuffer', () => {
     const buf = new PtsReorderBuffer<number>({ releaseWindowTicks: 1e9 });
     const max = 0xffff_f000;
     buf.push(max, 1);
-    buf.push((max + 6000) >>> 0, 2); // 回绕后的"更新"帧
-    buf.push(max - 6000, 3); // 回绕前的"更旧"帧
+    buf.push((max + 6000) >>> 0, 2); // "newer" frame after wraparound
+    buf.push(max - 6000, 3); // "older" frame from before wraparound
     expect(buf.flush().map(e => e.item)).toEqual([3, 1, 2]);
   });
 
@@ -64,18 +64,18 @@ describe('PtsReorderBuffer', () => {
       onDiscard: items => discarded.push(...items),
     });
     const ptsOf = (slot: number) => slot * 3000;
-    // 组 0 到达序 10 4 1 0：0 释放、其余持有
+    // Group 0 arrival order 10 4 1 0: 0 released, the rest held
     buf.push(ptsOf(10), 10);
     buf.push(ptsOf(4), 4);
     buf.push(ptsOf(1), 1);
     buf.push(ptsOf(0), 0);
     expect(buf.size).toBe(3);
-    // 循环回放：PTS 跳回更早时间线（落后 120000 > 60000 阈值）
+    // Loop playback: PTS jumps back to an earlier timeline (lag 120000 > 60000 threshold)
     const base = ptsOf(10) - 120000;
-    expect(buf.push(base, 100)).toEqual([]); // 新时间线首帧，旧缓冲被丢弃
+    expect(buf.push(base, 100)).toEqual([]); // first frame of the new timeline; the old buffer is discarded
     expect(discarded).toEqual([1, 4, 10]);
-    expect(buf.size).toBe(1); // 新帧正常持有
-    // 不重置的话此后所有帧都会"落后旧 maxSeen 超窗"被立即释放（退化成乱序）
+    expect(buf.size).toBe(1); // the new frame is held normally
+    // Without the reset, every later frame would "lag the old maxSeen past the window" and be released immediately (degenerating to out-of-order)
     expect(buf.push(base + 12000, 112)).toEqual([]);
     expect(buf.push(base + 9000, 109)).toEqual([]);
     expect(buf.size).toBe(3);
@@ -86,12 +86,12 @@ describe('PtsReorderBuffer', () => {
     const ptsOf = (slot: number) => slot * 3000;
     const buf = new PtsReorderBuffer<number>({ releaseWindowTicks: 30000, onDiscard: noReset });
     buf.push(ptsOf(10), 10);
-    expect(buf.push(ptsOf(0), 0).map(e => e.item)).toEqual([0]); // 窗口内回退：正常重排
-    // 回绕附近的连贯序列（新缓冲）：回绕值视为"更新"帧、回绕前的窗口内回退正常重排
+    expect(buf.push(ptsOf(0), 0).map(e => e.item)).toEqual([0]); // backward step within the window: normal reordering
+    // Coherent sequence near wraparound (fresh buffer): the wrapped value counts as a "newer" frame; a backward step within the window from before the wrap reorders normally
     const wrapBuf = new PtsReorderBuffer<number>({ releaseWindowTicks: 30000, onDiscard: noReset });
     wrapBuf.push(0xffff_f000, 1);
-    wrapBuf.push(0x0000_0600, 2); // 回绕后的下一帧：无重置、正常持有
-    wrapBuf.push(0xffff_f000 - 20000, 3); // 回绕前 20000（窗口内回退）：正常重排
+    wrapBuf.push(0x0000_0600, 2); // next frame after wraparound: no reset, held normally
+    wrapBuf.push(0xffff_f000 - 20000, 3); // 20000 before the wrap (backward step within the window): normal reordering
     expect(wrapBuf.size).toBe(3);
     expect(wrapBuf.flush().map(e => e.item)).toEqual([3, 1, 2]);
   });

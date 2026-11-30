@@ -1,12 +1,13 @@
 /**
- * 协议探测工具：分析未知 WS 裸流的帧头特征，并用播放器内置适配器试解析。
- * 用法：node src/probe.ts ws://192.168.10.10:8081/stream [采集秒数=3]
+ * Protocol probing tool: analyzes the frame-header characteristics of an unknown WS raw stream and
+ * trial-parses it with the player's built-in adapters.
+ * Usage: node src/probe.ts ws://192.168.10.10:8081/stream [capture seconds = 3]
  */
 
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-/** 探针只消费适配器的 push 产出，这里按需声明其结构（与 player EncodedFrame 对齐）。 */
+/** The probe only consumes the adapters' push output; declare its shape as needed here (aligned with the player's EncodedFrame). */
 interface ProbeFrame {
   codec?: string;
   keyframe?: boolean;
@@ -84,7 +85,7 @@ function analyze(): void {
   console.log('\n[probe] msg0 head(96B):', hex(messages[0]));
   console.log('[probe] msg1 head(96B):', hex(messages[1] ?? new Uint8Array()));
 
-  // 起始码偏移分布（判断私有帧头长度）
+  // start-code offset distribution (to infer the private frame-header length)
   const offsets: Record<string, number> = {};
   for (const m of messages) {
     const off = findStartCode(m, 0, Math.min(m.length, 512));
@@ -93,7 +94,7 @@ function analyze(): void {
   const top = Object.entries(offsets).sort((a, b) => b[1] - a[1]).slice(0, 5);
   console.log('\n[probe] start-code offset distribution (top5):', JSON.stringify(top));
 
-  // 各适配器试解析
+  // trial-parse with each adapter
   console.log('\n[probe] adapter parse results:');
   for (const name of ['annexb', 'avcc']) {
     const adapter = BUILTIN_ADAPTERS[name]();

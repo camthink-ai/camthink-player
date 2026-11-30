@@ -1,4 +1,4 @@
-/** 离线分析 capture-hailo.mjs 的转储：验证『帧头固定 18 字节』假设 + 模拟 lenpfx 判定。 */
+/** Offline analysis of capture-hailo.mjs dumps: validates the "fixed 18-byte frame header" hypothesis + simulates lenpfx classification. */
 import fs from 'node:fs';
 
 const dump = fs.readFileSync(process.argv[2] || '.runtime/hailo-main.bin');
@@ -10,7 +10,7 @@ for (let o = 0; o + 4 <= dump.length;) {
 
 const hex = (b, n = 18) => [...b.subarray(0, n)].map(x => x.toString(16).padStart(2, '0')).join(' ');
 const u32 = (b, o) => b.readUInt32BE(o);
-/** 与 lenpfx.findPayload 相同：从尾部找最后一个 [0x80][4B BE len] 精确闭合点 */
+/** Same as lenpfx.findPayload: scan from the tail for the last [0x80][4B BE len] that closes exactly */
 function findPayload(m, maxPayload = 4 * 1024 * 1024) {
   for (let i = m.length - 5; i >= 18; i--) {
     if (m[i] !== 0x80) continue;
@@ -50,10 +50,10 @@ msgs.forEach((m, idx) => {
   let nalType = null, paramWalk = null;
   if (tail) {
     const nal = m.subarray(tail.payloadOff);
-    nalType = (nal[0] >> 1) & 0x3f;           // HEVC 解释
-    const h264T = nal[0] & 0x1f;               // H.264 解释（对照）
+    nalType = (nal[0] >> 1) & 0x3f;           // HEVC interpretation
+    const h264T = nal[0] & 0x1f;               // H.264 interpretation (for comparison)
     typeCounts.set(nalType, (typeCounts.get(nalType) ?? 0) + 1);
-    // 参数集区：从 18 开始走 [4B len][VPS/SPS/PPS]
+    // parameter-set region: walk [4B len][VPS/SPS/PPS] starting at 18
     const types = [];
     let off = 18, ok = true;
     while (off + 4 <= tail.markerAt) {
@@ -73,7 +73,7 @@ msgs.forEach((m, idx) => {
   const dPts = pts != null && prevPts != null ? pts - prevPts : null;
   prevPts = pts;
 
-  // 模拟 lenpfx.push 的丢弃点
+  // simulate lenpfx.push's drop points
   let verdict = 'FRAME';
   if (!magicOk || !tail) verdict = 'DROP(format)';
   else if (nalType > 21) verdict = 'SKIP(non-VCL)';

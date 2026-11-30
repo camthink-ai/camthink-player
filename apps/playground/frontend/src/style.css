@@ -92,7 +92,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .main.session-background{position:fixed;top:0;left:-20000px;width:min(1660px,100vw);height:100vh;overflow:hidden;visibility:hidden;pointer-events:none}
 .logs-page{max-width:1500px}.logs-page-head{display:flex;align-items:end;justify-content:space-between;gap:20px;margin:0 0 24px}.logs-page-head h1{font-size:28px;color:#f0f0f2;letter-spacing:-.03em;margin:15px 0 7px}.logs-page-head p{font-size:13px;color:#a2a2a6;margin:0;line-height:1.5}.back-link{display:inline-flex;align-items:center;color:#d6b856;text-decoration:none;font-size:12px}.back-link:hover{color:#f3c94e}.logs-page .log-center{min-height:360px}
 
-/* /logs 全高布局：页面撑满 topbar 以下视口，日志表滚动区吃掉剩余高度（工作台内嵌日志中心仍用 430px 上限） */
+/* /logs full-height layout: the page fills the viewport below the topbar; the log-table scroll area absorbs the remaining height (the workbench's embedded log center still uses the 430px cap) */
 .logs-page{display:flex;flex-direction:column;height:calc(100vh - 66px);min-height:500px}
 .logs-page .log-center{flex:1;display:flex;flex-direction:column;min-height:0}
 .logs-page .log-table-scroll{flex:1;max-height:none;min-height:0}

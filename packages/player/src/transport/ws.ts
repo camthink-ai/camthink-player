@@ -1,6 +1,7 @@
 /**
- * Transport 门面：内置适配器走 Worker（收流+解析不占主线程），
- * 自定义适配器工厂 / Worker 不可用时回退主线程驱动。
+ * Transport facade: built-in adapters run in a Worker (receiving + parsing
+ * the stream stays off the main thread); custom adapter factories or an
+ * unavailable Worker fall back to the main-thread driver.
  */
 
 import type {
@@ -55,7 +56,7 @@ export class WsTransport {
     return { ...this.stats };
   }
 
-  /** 解析 AdapterRef → 内置描述符（可 Worker 化）或自定义工厂。 */
+  /** Resolve an AdapterRef → built-in descriptor (Worker-compatible) or custom factory. */
   private static resolveAdapter(ref: AdapterRef): { descriptor: AdapterDescriptorLike } | { factory: () => Promise<SourceAdapter> } {
     if (typeof ref === 'string') return { descriptor: { name: ref, options: undefined } };
     if (typeof ref === 'function') {
@@ -187,7 +188,7 @@ export class WsTransport {
     this.workerTimer = null;
     if (this.worker) {
       this.worker.postMessage({ cmd: 'disconnect' } satisfies WorkerCommand);
-      // 给 worker 一点时间优雅关闭，然后强制终止
+      // Give the worker a moment to shut down gracefully, then terminate it
       setTimeout(() => this.stopWorker(), 250);
     }
     this.driver?.stop();

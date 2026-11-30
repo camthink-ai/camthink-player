@@ -1,8 +1,10 @@
 /**
- * 新内核冒烟测试（Node）：验证 SIMD 重编 + 7 参平面回调 ABI 端到端可出帧。
- * 运行：node smoke.cjs <decoder-dir> <annexb-file> <expected-frames>
- * 垫片说明：胶水为 ENVIRONMENT=worker（依赖 self.location / 全局 var HEAPU8），
- * 用间接 eval 在全局作用域加载 + 预注入 wasmBinary 绕过 fetch(file://)。
+ * Smoke test for the new kernel (Node): verifies that the SIMD rebuild + the
+ * 7-argument plane-callback ABI produce frames end to end.
+ * Run: node smoke.cjs <decoder-dir> <annexb-file> <expected-frames>
+ * Shim notes: the glue is built with ENVIRONMENT=worker (it depends on
+ * self.location / the global var HEAPU8), so it is loaded into the global
+ * scope via indirect eval and wasmBinary is pre-injected to bypass fetch(file://).
  */
 'use strict';
 const fs = require('fs');
@@ -11,7 +13,7 @@ const path = require('path');
 const dir = process.argv[2] || path.join(__dirname, '..', 'packages', 'player', 'src', 'wasm-kernel');
 const stream = process.argv[3] || path.join(__dirname, '..', 'tmp', 'hevcjs', 'full_qcif_10f.265');
 const expectFrames = Number(process.argv[4] || 10);
-// kernel=decoder|decoder-mt；bench 为基准循环次数（>1 时输出多轮耗时对比）
+// kernel=decoder|decoder-mt; bench is the number of benchmark rounds (>1 prints a multi-round timing comparison)
 const kernel = process.env.KERNEL || 'decoder';
 const bench = Number(process.env.BENCH || 1);
 if (kernel.endsWith('-mt')) {
@@ -41,7 +43,7 @@ globalThis.kernel_frame_out = function () {
     copyPlaneRows(merged, yLen, arguments[1], width >> 1, height >> 1, arguments[6]);
     copyPlaneRows(merged, yLen + uvLen, arguments[2], width >> 1, height >> 1, arguments[6]);
   } else {
-    // 旧内核 3 参 ABI：(dataPtr, width, height)，dataPtr 已是连续打包 YUV
+    // Old-kernel 3-argument ABI: (dataPtr, width, height), where dataPtr is already packed contiguous YUV
     width = arguments[1]; height = arguments[2];
     yLen = width * height;
     uvLen = (width >> 1) * (height >> 1);
@@ -55,7 +57,7 @@ globalThis.kernel_frame_out = function () {
 };
 
 globalThis.Module = {
-  // 该构建的 wasm 加载路径硬编码 fetch/XHR（worker 环境），Node 下用 instantiateWasm 钩子注入
+  // This build hard-codes fetch/XHR for wasm loading (worker environment); under Node it is injected via the instantiateWasm hook
   instantiateWasm: (info, receive) => {
     const binary = fs.readFileSync(path.join(dir, kernel + '.wasm'));
     WebAssembly.instantiate(binary, info).then(res => receive(res.instance));
@@ -73,14 +75,14 @@ const timer = setInterval(() => {
   const create = m.cwrap('FFMpegContextCreate', 'number', ['number', 'number', 'number']);
   const destroy = m.cwrap('FFMpegContextDestroy', 'number', ['number']);
   const decode = m.cwrap('Decode', 'number', ['number', 'number', 'number']);
-  const codecType = /\.(h265|hevc|265)$/i.test(stream) ? 3 : 0; // 按文件后缀选 h264/h265 内核
+  const codecType = /\.(h265|hevc|265)$/i.test(stream) ? 3 : 0; // pick the h264/h265 kernel by file extension
   if (create(0, 0, codecType) < 0) { console.error('FAIL: create'); process.exit(1); }
   const data = fs.readFileSync(stream);
   const aus = splitAnnexbAccessUnits(data);
   let ret = 0;
   const rounds = [];
   for (let round = 0; round < bench; round++) {
-    frames.length = 0; // bench 多轮：帧计数按首轮口径（末轮 held 判定同样有效）
+    frames.length = 0; // bench multi-round: frame counts follow the first-round baseline (the final round's held check is equally valid)
     const t0 = process.hrtime.bigint();
     for (const au of aus) {
       const ptr = m._av_malloc(au.length);
@@ -96,7 +98,7 @@ const timer = setInterval(() => {
   if (bench > 1) console.log(`bench rounds: ${rounds.map(x => x.toFixed(1) + 'ms').join(', ')} (best=${Math.min(...rounds).toFixed(1)}ms)`);
   destroy(0);
   const yVar = planeVariance(frames[0]);
-  const held = aus.length - frames.length; // DPB 重排滞留，需 flush 才输出
+  const held = aus.length - frames.length; // held back by DPB reordering, only output on flush
   const ok = ret === 0 && held >= 0 && held <= 8 && yVar > 0;
   const fps = ms > 0 ? (aus.length / (ms / 1000)).toFixed(1) : '∞';
   console.log(`Decode ret=${ret} AUs=${aus.length} frames=${frames.length}(held=${held}) ${ms.toFixed(1)}ms ${fps}fps(AU) yVariance=${Number.isFinite(yVar) ? yVar.toFixed(1) : yVar}`);
@@ -118,9 +120,10 @@ function planeVariance(f) {
 }
 
 /**
- * AnnexB → 访问单元切分（真实管道同样按 AU 送解码器）。
- * 边界判定：参数集/AUD（NAL 32-35）开启新 AU；VCL NAL（0-31）的
- * first_slice_segment_in_pic_flag（NAL 头后首 bit）为 1 且当前 AU 已含 VCL 时切分。
+ * AnnexB → access-unit splitting (the real pipeline also feeds the decoder per AU).
+ * Boundary detection: parameter sets/AUD (NAL 32-35) start a new AU; a VCL NAL
+ * (0-31) whose first_slice_segment_in_pic_flag (the first bit after the NAL
+ * header) is 1 splits the AU when the current AU already contains VCL.
  */
 function splitAnnexbAccessUnits(buf) {
   const nals = [];

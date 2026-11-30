@@ -1,15 +1,15 @@
 /**
- * 测试台共享类型。播放器相关类型复用 workspace 中 player 的声明，
- * 与运行时加载的 /dist/index.js 同源。
+ * Testbed shared types. Player-related types are reused from the player package's declarations
+ * in the workspace, the same source as the runtime-loaded /dist/index.js.
  */
 
 import type { CTStats, LatencyPresetName, PlayMode, PlayerState, TechKind } from '@camthink/player';
 
 export type { CTStats, LatencyPresetName, PlayMode, PlayerState, TechKind };
 export type TestbedState = PlayerState;
-/** 解码路径选择：'auto' 由播放器自动选路，其余为强制单路径。 */
+/** Decode-path selection: 'auto' lets the player choose; the rest force a single path. */
 export type TechChoice = 'auto' | Exclude<TechKind, 'whep'>;
-/** 界面展示用：初始选择或播放器 state 事件上报的实际路径。 */
+/** For UI display: the initial selection or the actual path reported by the player's state events. */
 export type TechDisplay = TechChoice | TechKind;
 export type SourceKind = 'pattern' | 'camera' | 'dump' | 'file';
 export type AdapterChoice = 'auto' | 'annexb' | 'avcc';
@@ -82,12 +82,12 @@ export interface PlayConfigRecordItem {
   data: PlayConfigSnapshot;
 }
 
-/** 页面内留存的导出记录（事件 / 指标 / 启动配置）。 */
+/** In-page retained export records (events / metrics / startup config). */
 export type RecordItem = LogRecordItem | StatsRecordItem | PlayConfigRecordItem;
 
 export type BackendStatus = 'checking' | 'online' | 'offline';
 
-/** 以下与 backend/src/frame-logs.ts 的 FrameRecord / FrameLogSnapshot 保持镜像。 */
+/** The following mirror FrameRecord / FrameLogSnapshot in backend/src/frame-logs.ts. */
 export type FrameOutcome = 'send-attempt' | 'injected-drop';
 
 export interface FrameRow {

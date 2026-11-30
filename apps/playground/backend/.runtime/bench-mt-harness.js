@@ -1,4 +1,4 @@
-/** 页面内执行的基准函数（CDP Runtime.evaluate 注入，须自包含）。 */
+/** Benchmark function executed inside the page (injected via CDP Runtime.evaluate; must be self-contained). */
 async () => {
   const W = 1920, H = 1080;
   const BASE = '/dist/wasm-kernel/';
@@ -48,7 +48,7 @@ async () => {
     });
   }
 
-  // 标准 emscripten 用法对照：decoder-mt.js 直接作为顶层 worker 脚本
+  // standard emscripten usage for comparison: decoder-mt.js directly as the top-level worker script
   const direct = await new Promise(resolve => {
     const w = new Worker(BASE + 'decoder-mt.js');
     const to = setTimeout(() => { w.terminate(); resolve('no-error-in-4s'); }, 4000);

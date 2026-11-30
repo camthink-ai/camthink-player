@@ -1,6 +1,7 @@
 /**
- * WebGL YUV420P 渲染器（WASM 管道用；禁止 Canvas2D 逐像素转换）。
- * 输入：连续内存的 Y/U/V 平面（stride = width），BT.601 limited range。
+ * WebGL YUV420P renderer (for the WASM pipeline; Canvas2D per-pixel conversion
+ * is forbidden). Input: Y/U/V planes in contiguous memory (stride = width),
+ * BT.601 limited range.
  */
 
 const VERTEX_SRC = `
@@ -40,7 +41,8 @@ export class WebGLYuvRenderer {
 
   constructor(canvas: HTMLCanvasElement, objectFit: 'contain' | 'cover' = 'contain') {
     this.objectFit = objectFit;
-    // preserveDrawingBuffer：供截图/像素校验外部读取（性能代价可忽略）
+    // preserveDrawingBuffer: allows external reads for screenshots / pixel
+    // verification (the performance cost is negligible)
     const gl = canvas.getContext('webgl', {
       alpha: false,
       antialias: false,
@@ -110,7 +112,7 @@ export class WebGLYuvRenderer {
     return this.gl !== null;
   }
 
-  /** yuv 为连续 [Y | U | V] 缓冲（stride = width）。 */
+  /** yuv is a contiguous [Y | U | V] buffer (stride = width). */
   draw(yuv: Uint8Array, width: number, height: number): void {
     const gl = this.gl;
     if (!gl) return;
@@ -141,7 +143,7 @@ export class WebGLYuvRenderer {
     upload(1, yLen, width >> 1, height >> 1);
     upload(2, yLen + uvLen, width >> 1, height >> 1);
 
-    // objectFit：cover 铺满裁切 / contain 完整显示
+    // objectFit: cover fills and crops / contain shows the full frame
     const canvas = gl.canvas as HTMLCanvasElement;
     const cssW = canvas.clientWidth || width;
     const cssH = canvas.clientHeight || height;

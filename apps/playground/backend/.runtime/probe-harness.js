@@ -1,4 +1,4 @@
-/** pthread 探针 harness（CDP 注入）：blob wrapper + importScripts mt-probe.js，同 kernel-worker 委派模式。 */
+/** pthread probe harness (CDP-injected): blob wrapper + importScripts mt-probe.js, same delegation pattern as kernel-worker. */
 async () => {
   const wrapper = `
     if (self.name === 'em-pthread') {

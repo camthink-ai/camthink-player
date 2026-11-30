@@ -1,29 +1,34 @@
 /**
- * ct-player WASM 解码内核胶水层（自建，替代 OEM 二进制）。
+ * ct-player WASM decode-kernel glue layer (self-built, replacing the OEM binary).
  *
- * 导出 ABI 与 kernel-worker.js 消息协议严格对齐：
+ * The exported ABI aligns strictly with the kernel-worker.js message protocol:
  *   FFMpegContextCreate(width, height, codetype)  codetype: 0=h264, 3=h265
  *   Decode(ch, ptr, size) / DecodeTimed(ch, ptr, size, pts90k)
- *                          ptr 指向 [可选 88B 厂商头 |] AnnexB AU；
- *                          出帧时同步回调 JS 全局
+ *                          ptr points to [optional 88B vendor header |] AnnexB AU;
+ *                          on frame output, synchronously calls the JS global
  *                          thread_callback(yPtr, uPtr, vPtr, w, h, strideY, strideC, pts90k)
- *                          （AVFrame 三平面指针 + stride；平面数据仅在回调期间有效）
+ *                          (AVFrame three-plane pointers + strides; plane data is valid only during the callback)
  *   FFMpegContextDestroy(ch)
- *   av_malloc / av_free（libavutil 原生符号，worker 直接使用）
+ *   av_malloc / av_free (native libavutil symbols, used directly by the worker)
  *
- * 兼容说明：输入若以厂商 magic（33 22 11 xx）开头则跳过 88 字节头，
- * 因此 kernel-worker.js 无论是否合成头均可工作。
+ * Compatibility: if the input starts with the vendor magic (33 22 11 xx), the
+ * 88-byte header is skipped, so kernel-worker.js works whether or not it
+ * synthesizes the header.
  */
 
 #include <libavcodec/avcodec.h>
 #include <emscripten.h>
 #include <stdint.h>
 
-/* 出帧回调：内嵌 JS 转发到 worker 全局（kernel-worker.js 定义 self.kernel_frame_out）。
- * 命名注意：不能与 C 侧 EM_JS 同名！pthread 构建（decoder-mt）会把 EM_JS 发射成
- * 顶层 function 声明挂到 worker 全局——若 JS 侧 handler 同名，会被声明覆盖成
- * EM_JS 自身，函数体内 self.<name>(...) 即自递归（RangeError 栈溢出）。
- * ST 构建则发射为 imports 对象的匿名方法，无此问题——统一改名两端兼容。 */
+/* Frame-output callback: embedded JS forwarding to the worker global
+ * (kernel-worker.js defines self.kernel_frame_out).
+ * Naming caution: it must not share a name with the C-side EM_JS! The pthread
+ * build (decoder-mt) emits EM_JS as a top-level function declaration attached
+ * to the worker global — if the JS-side handler has the same name, that
+ * declaration overwrites it with EM_JS itself, and the self.<name>(...) call
+ * inside its body becomes self-recursion (RangeError stack overflow).
+ * The ST build instead emits it as an anonymous method on the imports object,
+ * which has no such problem — renamed uniformly so both variants stay compatible. */
 EM_JS(void, thread_callback, (int yPtr, int uPtr, int vPtr, int width, int height,
                               int strideY, int strideC, double pts), {
   if (typeof self !== 'undefined' && self.kernel_frame_out) {
@@ -36,11 +41,14 @@ static AVFrame *g_frame = NULL;
 static AVPacket *g_pkt = NULL;
 
 /*
- * 多线程构建（build.sh 传 -DKERNEL_MT 链接出 decoder-mt）：FFmpeg slice
- * threading——单帧内按 CTB 行并行，不引入 frame threading 的 N-1 帧延迟。
- * 线程数在 Create 之前由 FFMpegSetThreads 设置（0 = 单线程，交给 ST 内核
- * 更合适）。pthread 池由链接期 PTHREAD_POOL_SIZE 提供：FFmpeg 在
- * avcodec_open2 时同步 spawn，池不足会死锁，池深必须 ≥ 最大线程数。
+ * Multithreaded build (build.sh passes -DKERNEL_MT to link out decoder-mt):
+ * FFmpeg slice threading — parallelizes over CTB rows within a single frame
+ * and avoids the N-1 frame latency of frame threading. The thread count is
+ * set via FFMpegSetThreads before Create (0 = single-threaded; handing that
+ * case to the ST kernel is the better fit). The pthread pool comes from the
+ * link-time PTHREAD_POOL_SIZE: FFmpeg spawns threads synchronously in
+ * avcodec_open2, an undersized pool deadlocks, and the pool depth must be
+ * ≥ the maximum thread count.
  */
 #ifdef KERNEL_MT
 static int g_threads = 0;
@@ -105,7 +113,7 @@ int FFMpegContextCreate(int width, int height, int codetype)
     if (!g_ctx) {
         return -1;
     }
-    /* 低延迟：AnnexB 参数集在带内传递，无需 extradata */
+    /* Low latency: AnnexB parameter sets are carried in-band, no extradata needed */
     g_ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
 #ifdef KERNEL_MT
     if (g_threads > 1) {
@@ -122,7 +130,7 @@ int FFMpegContextCreate(int width, int height, int codetype)
     return 0;
 }
 
-/* 88B 厂商头字段：@52 LE int32 = payload 长度 */
+/* 88B vendor header field: @52 LE int32 = payload length */
 static int vendor_header_len(const uint8_t *buf, int size)
 {
     if (size > 92 &&

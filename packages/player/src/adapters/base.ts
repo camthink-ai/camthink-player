@@ -144,8 +144,9 @@ export class NaluFramer {
     for (const n of scanned) {
       if (n.partial) continue;
       this.feedNalu(n, frames, ts);
-      // 关闭的 AU 记录持有旧缓冲的视图（旧缓冲仍被引用，GC 安全），
-      // 无需回退 keepFrom——回退会让 endMessage 重复喂数据
+      // Closed AU records hold views into the old buffer (the old buffer stays
+      // referenced, so this is GC-safe); keepFrom needs no rollback, since
+      // rolling it back would make endMessage re-feed the same data
     }
     this.buf = keepFrom < this.buf.length ? this.buf.slice(keepFrom) : new Uint8Array(0);
     return frames;

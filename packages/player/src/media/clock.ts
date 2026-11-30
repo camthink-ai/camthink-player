@@ -1,39 +1,44 @@
 /**
- * MediaClock：全库唯一时间源（P6）。
+ * MediaClock: the single time source for the whole library (P6).
  *
- * 时间戳策略（移植 ne301 getAdaptivePreviewFrameDuration 的结论）：
- * - 设备 PTS 存在**细粒度**差值（连续 ≥2 次落在 1–60fps 窗口）→ 采信：ptsRelative/cto 用真实值
- *   （B 帧/解码序乱序流必需）；帧率仅在差值**连续一致**时才交给 PTS——
- *   解码序乱序流（Hailo 系按解码序推流、PTS 为显示序）的到达序差值正负交错，
- *   单差值测得的帧率是噪声，此时帧率由到达节奏 EWMA 供数（内容 20fps 打在
- *   30fps PTS 网格上的实测形态）。
- * - 设备 PTS 粗粒度/缺失（实测设备同一秒内所有帧 PTS 相同）→ 丢弃 PTS 信息，
- *   改按**到达节奏**实测帧率（单帧间隔 EWMA 平滑），dts 计数合成、cto=0。
- *   用错误粒度的 PTS 驱动时间轴会让 MSE 以 1.7x 速度耗尽缓冲 → 周期性停顿。
+ * Timestamp policy (ported from the conclusions of ne301 getAdaptivePreviewFrameDuration):
+ * - Device PTS has **fine-grained** deltas (≥2 consecutive deltas falling inside the
+ *   1–60fps window) → trust it: ptsRelative/cto use the real values (mandatory for
+ *   B-frames / streams delivered in decode order); the frame rate is handed over to PTS
+ *   only when the deltas are **consecutively consistent** -- for a stream delivered in
+ *   decode order (Hailo devices push in decode order while PTS is in display order) the
+ *   arrival-order deltas alternate between positive and negative, so the frame rate
+ *   measured from a single delta is noise; in that case the frame rate is supplied by
+ *   the arrival-pace EWMA (observed shape: 20fps content stamped onto a 30fps PTS grid).
+ * - Device PTS is coarse-grained/missing (observed: a device where all frames within the
+ *   same second share the same PTS) → discard the PTS information and measure the frame
+ *   rate from the **arrival pace** instead (EWMA smoothing of per-frame intervals); dts
+ *   is synthesized by counting, cto=0. Driving the timeline with a wrongly grained PTS
+ *   makes MSE drain the buffer at 1.7x speed → periodic stalls.
  */
 
 export interface FrameTiming {
-  /** 单调递增解码时间（90kHz） */
+  /** Monotonically increasing decode time (90kHz) */
   dts: number;
-  /** 相对展示时间（90kHz）；PTS 不可信时恒等于 dts */
+  /** Relative presentation time (90kHz); always equals dts when PTS is not trusted */
   ptsRelative: number;
-  /** composition time offset = ptsRelative - dts（B 帧可为负；合成时为 0） */
+  /** composition time offset = ptsRelative - dts (negative for B-frames; 0 when synthesized) */
   cto: number;
-  /** 当前估计帧率 */
+  /** Current estimated frame rate */
   fps: number;
 }
 
 const FPS_MIN = 1;
 const FPS_MAX = 60;
-/** 1–60fps 对应的 PTS 差值窗口（90kHz ticks） */
+/** PTS delta window corresponding to 1–60fps (90kHz ticks) */
 const PTS_DIFF_MIN = 1500;
 export const PTS_DIFF_MAX = 90000;
-/** 到达间隔合理窗口（ms）：1–66fps；窗口外的间隔（暂停/网络空洞）不计入估计 */
+/** Plausible arrival-interval window (ms): 1–66fps; intervals outside the window (pause / network gap) are excluded from the estimate */
 const ARRIVAL_DT_MIN = 15;
 const ARRIVAL_DT_MAX = 1000;
-/** 采信 PTS 所需的连续有效差值次数 */
+/** Consecutive valid deltas required before trusting PTS */
 const PTS_TRUST_THRESHOLD = 2;
-/** PTS 差值帧率采信所需的连续一致次数 */
+/** Consecutive consistent measurements required before trusting the PTS-delta frame rate */
 const PTS_FPS_STREAK = 2;
 
 export interface MediaClockOptions {
@@ -50,13 +55,13 @@ export class MediaClock {
   private nextDts = 0;
   private validPtsDiffs = 0;
   private ptsTrusted = false;
-  /** PTS 差值连续一致的测定帧率（解码序乱序流的差值是噪声，见下方门控） */
+  /** Last frame rate measured from consecutively consistent PTS deltas (deltas of a stream delivered in decode order are noise, see the gating below) */
   private lastMeasuredFps: number | null = null;
   private fpsStreak = 0;
   private fpsFromPts = false;
   private ptsBacktracks = 0;
 
-  // 到达节奏帧率估计（EWMA）
+  // Arrival-pace frame-rate estimation (EWMA)
   private ewmaFps: number | null = null;
   private lastArrivalMs: number | null = null;
   private arrivals: number[] = [];
@@ -86,9 +91,9 @@ export class MediaClock {
     return this.detectedFps;
   }
 
-  /** 每个访问单元调用一次。 */
+  /** Called once per access unit. */
   next(pts90k?: number): FrameTiming {
-    // —— 到达节奏测量（始终进行，供 PTS 不可信时使用） ——
+    // -- Arrival-pace measurement (always running, used when PTS is not trusted) --
     const nowMs = this.now();
     if (this.lastArrivalMs !== null && (nowMs < this.lastArrivalMs || nowMs - this.lastArrivalMs > 1000)) this.arrivals = [];
     this.arrivals.push(nowMs);
@@ -105,7 +110,7 @@ export class MediaClock {
     const arrivalSpan = nowMs - this.arrivals[0];
     const windowFps = arrivalSpan >= 500 ? (this.arrivals.length - 1) * 1000 / arrivalSpan : null;
 
-    // —— PTS 可信性判定与帧率来源选择 ——
+    // -- PTS trust decision and frame-rate source selection --
     if (pts90k !== undefined) {
       if (this.firstPts === undefined) this.firstPts = pts90k;
       if (this.lastPts !== undefined) {
@@ -121,9 +126,12 @@ export class MediaClock {
           this.validPtsDiffs += 1;
           const measured = diff > 0 ? Math.round(90000 / diff) : 0;
           if (measured >= FPS_MIN && measured <= FPS_MAX) {
-            // 设备按解码序推流时（显示重排在渲染层做），到达序 PTS 差值正负交错，
-            // 单个差值测得的"帧率"是噪声（实测 10/8fps 来回跳）——只有连续一致
-            // 的差值才把帧率交给 PTS，否则始终由到达节奏 EWMA 供数。
+            // When the device pushes in decode order (display reordering happens at the
+            // rendering layer), the arrival-order PTS deltas alternate between positive
+            // and negative, and the "frame rate" measured from a single delta is noise
+            // (observed bouncing between 10/8fps) -- only consecutively consistent deltas
+            // hand the frame rate over to PTS; otherwise it is always supplied by the
+            // arrival-pace EWMA.
             this.fpsStreak =
               this.lastMeasuredFps !== null && Math.abs(measured - this.lastMeasuredFps) <= 1
                 ? this.fpsStreak + 1
@@ -142,12 +150,14 @@ export class MediaClock {
           if (this.validPtsDiffs >= PTS_TRUST_THRESHOLD) this.ptsTrusted = true;
         } else {
           if (!this.ptsTrusted) this.validPtsDiffs = 0;
-          // 一致性序列被任何窗口外差值打断（乱序流的负差值 / 网络空洞）：
-          // 否则乱序流中重复出现的同值差值（如两次 +9000）会被误判为连续一致
+          // The consistency streak is broken by any out-of-window delta (negative delta
+          // of a reordered stream / network gap): otherwise identical deltas recurring
+          // in a reordered stream (e.g. +9000 twice) would be misjudged as consecutive
+          // consistency
           this.fpsStreak = 0;
           this.lastMeasuredFps = null;
         }
-        // 已采信的流偶发抖动（网络空洞）不降级——只有 reset()（重连/SPS 变更）清除信任
+        // An already-trusted stream is not demoted by occasional jitter (network gaps) -- only reset() (reconnect / SPS change) clears the trust
       }
       this.lastPts = pts90k;
     }
@@ -162,11 +172,12 @@ export class MediaClock {
     this.nextDts += Math.round(90000 / this.detectedFps);
 
     if (this.ptsTrusted && pts90k !== undefined && this.firstPts !== undefined) {
-      // uint32 减法（|0 强制 int32）天然支持 90kHz 时间戳回绕
+      // uint32 subtraction (|0 forces int32) naturally supports 90kHz timestamp wraparound
       const ptsRelative = (pts90k - this.firstPts) | 0;
       return { dts, ptsRelative, cto: ptsRelative - dts, fps: this.detectedFps };
     }
-    // 合成：PTS 不可信时展示时间与解码时间同轨（cto=0），由到达节奏决定播放速率
+    // Synthesized: when PTS is not trusted, presentation time runs on the same timeline
+    // as decode time (cto=0), and the arrival pace determines the playback rate
     return { dts, ptsRelative: dts, cto: 0, fps: this.detectedFps };
   }
 }

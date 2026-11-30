@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# MT 内核链接变体实验：link-only（ffmpeg-mt 库缓存复用），参数透传
-# 用法：bash link-mt-variant.sh <variant-name> [emcc 额外参数...]
+# MT kernel link-variant experiment: link-only (reuses the cached ffmpeg-mt
+# libs), extra flags passed through
+# Usage: bash link-mt-variant.sh <variant-name> [extra emcc flags...]
 set -euo pipefail
 VARIANT="$1"; shift
 emcc glue.c \

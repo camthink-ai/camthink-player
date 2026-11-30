@@ -86,7 +86,7 @@ describe('FallbackMachine', () => {
 
     m.dispatch({ type: 'ready' });
     out = m.dispatch({ type: 'fatal', code: 'DECODE_ERROR' });
-    // h264 无码流级可降：无 wasm → 终止
+    // h264 has no stream level to degrade to: no wasm → terminal
     expect(m.state).toBe('terminal');
     expect(out.actions[0]).toMatchObject({ type: 'terminal' });
     expect(out.actions[0].type === 'terminal' && out.actions[0].error.code).toBe('DECODE_ERROR');
@@ -97,16 +97,16 @@ describe('FallbackMachine', () => {
     m.dispatch({ type: 'start', codec: 'h265', capability: capFull, policy });
     m.dispatch({ type: 'ready' });
 
-    // SPS 探测失败 → 码流级
+    // SPS probe failure → stream level
     let out = m.dispatch({ type: 'codec-mismatch' });
     expect(m.state).toBe('waiting-stream');
     expect(out.actions).toEqual([{ type: 'request-stream', codec: 'h264' }]);
     expect(out.transition?.level).toBe('stream');
 
-    // waiting-stream 期间 fatal 不再推进
+    // fatal no longer advances while waiting-stream
     expect(m.dispatch({ type: 'fatal', code: 'DECODE_ERROR' }).actions).toEqual([]);
 
-    // 宿主切流完成，h264 到达
+    // host finished switching streams; h264 arrives
     out = m.dispatch({ type: 'stream-arrived', codec: 'h264' });
     expect(out.actions).toEqual([{ type: 'use-tech', tech: 'webcodecs' }]);
     expect(m.currentTech).toBe('webcodecs');
@@ -141,7 +141,7 @@ describe('FallbackMachine', () => {
     const out = m.dispatch({ type: 'codec-mismatch' });
     expect(out.actions).toEqual([{ type: 'use-tech', tech: 'wasm' }]);
     expect(out.transition?.level).toBe('tech');
-    // wasm 也失败 → 码流级
+    // wasm also fails → stream level
     m.dispatch({ type: 'ready' });
     const out2 = m.dispatch({ type: 'fatal', code: 'DECODE_ERROR' });
     expect(out2.actions).toEqual([{ type: 'request-stream', codec: 'h264' }]);
@@ -173,7 +173,7 @@ describe('FallbackMachine', () => {
       expect(out.actions).toEqual([{ type: 'restart-tech', tech: 'webcodecs' }]);
       m.dispatch({ type: 'ready' });
     }
-    // 第 4 次 stall：重启额度耗尽 → 技术级降级
+    // 4th stall: restart budget exhausted → tech-level degradation
     const out = m.dispatch({ type: 'stall' });
     expect(out.actions).toEqual([{ type: 'use-tech', tech: 'mse' }]);
     expect(out.transition?.level).toBe('tech');

@@ -1,6 +1,6 @@
 /**
- * WsDriver：WebSocket + 适配器 + 重连的驱动逻辑。
- * 同时运行于 Worker（ws-worker.ts）与主线程回退路径（ws.ts）。
+ * WsDriver: driver logic combining WebSocket + adapter + reconnection.
+ * Runs both in the Worker (ws-worker.ts) and on the main-thread fallback path (ws.ts).
  */
 
 import type { EncodedFrame, ReconnectPolicy, SourceAdapter, TransportStatus } from '../shared/types';
@@ -14,7 +14,7 @@ export interface DriverEvents {
   frame(f: EncodedFrame): void;
 }
 
-/** CONNECTING 卡死强关时限：握手不完成的 socket 会泄漏并占死后端连接。 */
+/** Deadline for force-closing a stuck CONNECTING socket: a socket that never completes its handshake leaks and pins dead backend connections. */
 const CONNECT_FALLBACK_MS = 4000;
 
 export class WsDriver {
@@ -166,7 +166,8 @@ export class WsDriver {
     };
 
     socket.onerror = () => {
-      // close 事件随后必发，重连决策只在 onClose 做，避免叠加重试循环
+      // A close event always follows; reconnection decisions are made only in
+      // onClose to avoid stacking retry loops
     };
 
     socket.onmessage = (ev: MessageEvent) => {
@@ -215,7 +216,8 @@ export class WsDriver {
   }
 
   private scheduleReconnect(): void {
-    // 连接建立即抛异常（如 URL 非法）时走与关闭一致的重连路径
+    // When the WebSocket constructor throws immediately (e.g. invalid URL),
+    // take the same reconnection path as a close
     this.handleClose(1006, 'connect-error');
   }
 }

@@ -1,4 +1,4 @@
-/** 抓取 Hailo 系相机 WS 裸流：[u32 BE len][msg]... 串行存盘，供离线分析。 */
+/** Capture the raw WS stream of a Hailo-family camera: [u32 BE len][msg]... serialized to disk for offline analysis. */
 import WebSocket from 'ws';
 import fs from 'node:fs';
 

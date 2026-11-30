@@ -106,7 +106,7 @@
       const canvas = document.getElementById("c");
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
-      // 复用一个 ImageData，避免每帧重新 allocate。
+      // Reuse one ImageData; avoid re-allocating every frame.
       let rgbImage = null;
       let rgbData = null;
       let swapUV = false;
@@ -247,20 +247,21 @@
       }
 
       function streamPushAndExtractAnnexB(chunk) {
-        // 把 WS 分片拼起来，自动对齐到 start code，并尽量切出“至少包含 2 个 start code 的完整片段”喂解码器。
+        // Stitch WS fragments together, auto-align to a start code, and try to cut out a
+        // "complete fragment containing at least 2 start codes" to feed the decoder.
         streamBuf = concatU8(streamBuf, chunk);
 
-        // 丢弃 start code 之前的垃圾字节（例如协议头）
+        // discard garbage bytes before the start code (e.g. protocol headers)
         const firstSC = findStartCodeOffset(streamBuf, Math.min(streamBuf.length, 8192));
         if (firstSC > 0) {
           streamBuf = streamBuf.subarray(firstSC);
         } else if (firstSC < 0) {
-          // 还没看到 start code，别让 buffer 无限长
+          // no start code seen yet; don't let the buffer grow unbounded
           if (streamBuf.length > 1024 * 1024) streamBuf = new Uint8Array(0);
           return null;
         }
 
-        // 找到所有 start code 的位置
+        // find the positions of all start codes
         const sc = [];
         for (let i = 0; i + 3 < streamBuf.length; i++) {
           const scLen = isStartCodeAt(streamBuf, i);
@@ -272,8 +273,9 @@
         }
 
         if (sc.length < 2) {
-          // 只有一个 start code：可能是超大 NAL 被切片，或服务端并不按 AU 边界发。
-          // 为了避免一直不喂数据：缓存达到一定阈值就先喂一段（让解码器自己做缓冲/解析）。
+          // Only one start code: either an oversized NAL got sliced, or the server does not
+          // send on AU boundaries. To avoid never feeding data, once the buffer reaches a
+          // threshold, feed a chunk anyway (let the decoder buffer/parse it itself).
           const FEED_THRESHOLD = 256 * 1024; // 256KB
           if (streamBuf.length >= FEED_THRESHOLD) {
             const out = streamBuf;
@@ -283,7 +285,7 @@
           return null;
         }
 
-        // 可以安全输出到“最后一个 start code 的前面”（最后一个 NAL 可能还没收完）
+        // safe to output up to "just before the last start code" (the last NAL may be incomplete)
         const cut = sc[sc.length - 1];
         const out = streamBuf.subarray(0, cut);
         streamBuf = streamBuf.subarray(cut);
@@ -291,8 +293,8 @@
       }
 
       function tryConvertAvccToAnnexB(u8) {
-        // 假设每个 NALU 使用 4 字节 big-endian length 前缀。
-        // 转换后格式：00 00 00 01 + NAL payload ...
+        // assume each NALU uses a 4-byte big-endian length prefix.
+        // converted format: 00 00 00 01 + NAL payload ...
         function parse(endian) {
           let idx = 0;
           const chunks = [];
@@ -360,16 +362,16 @@
       }
 
       function guessFrameTypeFromAnnexB(u8) {
-        // 在整个 AnnexB payload 里只要看到过 IDR(5)，就认为是 I 帧。
+        // Treat it as an I-frame if an IDR(5) is seen anywhere in the AnnexB payload.
         // nal_unit_type = header & 0x1F
         for (let i = 0; i + 4 < u8.length; i++) {
-          // 00 00 01 -> header 在 i+3
+          // 00 00 01 -> header at i+3
           if (u8[i] === 0x00 && u8[i + 1] === 0x00 && u8[i + 2] === 0x01) {
             const header = u8[i + 3];
             const nalType = header & 0x1f;
             if (nalType === 5) return "I";
           }
-          // 00 00 00 01 -> header 在 i+4
+          // 00 00 00 01 -> header at i+4
           if (
             u8[i] === 0x00 &&
             u8[i + 1] === 0x00 &&
@@ -394,7 +396,7 @@
         ws = null;
         if (worker) {
           try {
-            // 通知 worker 关闭 wasm context
+            // tell the worker to close the wasm context
             worker.postMessage({ type: "close" });
           } catch (e) {}
           worker.terminate();
@@ -421,12 +423,12 @@
         ensureImage(width, height);
         log("spawn worker...");
 
-        // 复用你现有的 worker：它 importScripts('decoder.js') 并且定义了 thread_callback。
+        // Reuse the existing worker: it importScripts('decoder.js') and defines thread_callback.
         worker = new Worker("./index.js");
 
         running = true;
 
-        // 先等待 worker 的 wasm loaded
+        // wait for the worker's wasm loaded first
         await new Promise((resolve) => {
           worker.onmessage = (e) => {
             const msg = e.data || {};
@@ -455,7 +457,7 @@
           };
         });
 
-        // 与你们原始 worker 约定保持一致：iChannelId 绑定 width
+        // keep the same convention as the original worker: iChannelId is bound to width
         const iChannelId = width;
 
         worker.postMessage({ type: "start", width, height });
@@ -480,7 +482,7 @@
           if (!running) return;
           let buf = evt.data;
 
-          // 兼容：有些 WS 服务端二进制可能以 Blob 形式到达
+          // compatibility: some WS servers deliver binary as a Blob
           if (buf instanceof Blob) {
             const fr = new FileReader();
             fr.onload = () => {
@@ -512,11 +514,11 @@
           wsMsgCount++;
           wsBytesTotal += bytes.byteLength;
 
-          // 协议：每条 WS 消息前 stripBytes(默认64) 是信息头，后面是 AnnexB 裸流
+          // Protocol: the first stripBytes (default 64) of each WS message is the info header; the rest is the raw AnnexB stream
           if (bytes.byteLength <= stripBytes) return;
           let payload = bytes.subarray(stripBytes);
 
-          // 若剥头后前面还有少量残留字段，继续对齐到 start code
+          // if a few residual fields remain after stripping the header, keep aligning to the start code
           const scOff = findStartCodeOffset(payload, Math.min(payload.length, 256));
           if (scOff > 0) payload = payload.subarray(scOff);
           if (scOff < 0 && !looksLikeAnnexB(payload)) {

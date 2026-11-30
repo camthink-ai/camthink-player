@@ -26,7 +26,7 @@ describe('ReconnectController', () => {
     expect(d1).toMatchObject({ action: 'reconnect', attempt: 1, delayMs: 1000 });
     ctl.onOpen();
     const d2 = ctl.onClose(1006, '');
-    expect(d2).toMatchObject({ action: 'reconnect', attempt: 1, delayMs: 1000 }); // open 重置
+    expect(d2).toMatchObject({ action: 'reconnect', attempt: 1, delayMs: 1000 }); // open resets
   });
 
   it('连续失败退避递增且封顶', () => {
@@ -79,7 +79,7 @@ describe('ReconnectController', () => {
     }
     expect(ctl.onClose(1006, '')).toEqual({ action: 'give-up' });
 
-    // 窗口滑过：计数重置
+    // Window has slid past: the counter resets
     const b = makeController();
     b.ctl.onClose(1006, '');
     b.advance(DEFAULT_RECONNECT_POLICY.windowMs + 1);

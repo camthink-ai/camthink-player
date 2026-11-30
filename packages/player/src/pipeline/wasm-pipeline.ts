@@ -1,8 +1,9 @@
 /**
- * WASM 软解管道：EncodedFrame → WASM 内核（Worker 内 FFmpeg）→ YUV → WebGL 渲染。
- * 兜底定位：硬解不可用（如 Windows 无 HEVC 扩展的 H.265）时保住播放；
- * 背压策略：信用制下发（worker 内在途 ≤ MAX_INFLIGHT_DECODES 帧），本地等待队列
- * 超水位时整体清空贴 live edge，之后关键帧必发保持解码器同步。
+ * WASM software-decode pipeline: EncodedFrame → WASM kernel (FFmpeg inside a Worker) → YUV → WebGL rendering.
+ * Fallback role: keeps playback alive when hardware decode is unavailable (e.g. H.265 on Windows without the HEVC extension).
+ * Backpressure strategy: credit-based dispatch (≤ MAX_INFLIGHT_DECODES frames in flight inside the worker); when the local
+ * waiting queue exceeds its watermark it is flushed entirely to stick to the live edge, and keyframes are always sent
+ * afterwards to keep the decoder in sync.
  *
  * The decoder outputs pictures in presentation order. When output-picture PTS is
  * available, schedule presentation against the audio clock or a jitter buffer.
@@ -23,16 +24,17 @@ import { MediaClock, PTS_DIFF_MAX } from '../media/clock';
 
 const log = createLogger('wasm-pipeline');
 
-// 解码信用：同一时刻最多压 MAX_INFLIGHT_DECODES 帧进 worker，其余在本地队列等待。
-// 溢出丢弃只清本地未发送的帧——worker 侧的陈旧工作被信用上限封顶，恢复时
-// 不必先消化整段积压才能轮到新关键帧。
+// Decode credits: at most MAX_INFLIGHT_DECODES frames are pushed into the worker at any moment; the rest wait in a local queue.
+// Overflow drops only clear locally unsent frames — stale work on the worker side is bounded by the credit cap, so recovery
+// need not chew through the entire backlog before the next keyframe gets its turn.
 const MAX_INFLIGHT_DECODES = 3;
-// 本地等待队列水位：硬上限防爆内存；软阈值（深度+队首年龄）判定"持续追不上"。
-// 实测 720p SIMD 内核 ~5ms/帧（约 5 倍实时余量），队列只在主线程卡顿（GC 等）
-// 或推流突发时增长——此时应靠余量吞掉波动（毫秒级追平），而非丢帧等关键帧
-// （GOP 内一次 trip = 数秒花屏）。故阈值按下界取值：
-//   软年龄 1500ms：容忍 GC/节流级的主线程停顿；
-//   硬上限 64 帧（≈2.5s @25fps）：真追不上时才贴 live edge 重同步。
+// Local waiting-queue watermark: the hard limit guards against memory blow-up; the soft threshold (depth + head age)
+// detects "persistently falling behind". Measured: the 720p SIMD kernel runs ~5ms/frame (~5x realtime headroom), so the
+// queue only grows during main-thread stalls (GC etc.) or stream bursts — in those cases the headroom should absorb the
+// spike (catching up within milliseconds), rather than dropping frames and waiting for a keyframe (one trip inside a
+// GOP = several seconds of visual corruption). Hence the thresholds are set at the lower bound:
+//   soft age 1500ms: tolerates GC/throttling-level main-thread pauses;
+//   hard limit 64 frames (≈2.5s @25fps): only stick to the live edge and resync when truly falling behind.
 const QUEUE_HARD_LIMIT = 64;
 const QUEUE_SOFT_DEPTH = 8;
 const QUEUE_HEAD_MAX_AGE_MS = 1500;
@@ -61,10 +63,10 @@ export class WasmPipeline implements Pipeline {
   private readonly drawTiming = new DrawTiming();
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
   private dropReasons = { beforeConfiguration: 0, waitingForKeyframe: 0, queueOverflow: 0, suspended: 0, presentation: 0 };
-  /** 等待下发 worker 的帧（信用制：仅在途 < MAX_INFLIGHT_DECODES 时发送） */
+  /** Frames waiting to be dispatched to the worker (credit-based: sent only while in-flight < MAX_INFLIGHT_DECODES) */
   private waiting: { frame: EncodedFrame; at: number }[] = [];
   private peakQueueLen = 0;
-  /** SPS 解析出的尺寸（Create 需要真实宽高分配输出缓冲） */
+  /** Dimensions parsed from the SPS (Create needs the real width/height to allocate output buffers) */
   private dims: { width: number; height: number } | null = null;
 
   constructor(private readonly ctx: PipelineContext) {}
@@ -103,7 +105,7 @@ export class WasmPipeline implements Pipeline {
 
   submit(frame: EncodedFrame): void {
     this.statsData.framesIn += 1;
-    // 尺寸未定：从 SPS 解析（Create 需要真实宽高）
+    // Dimensions unknown yet: parse from the SPS (Create needs the real width/height)
     if (!this.dims) {
       const spsType = frame.codec === 'h264' ? 7 : 33;
       for (let i = 0; i < frame.nalus.length; i++) {
@@ -133,7 +135,7 @@ export class WasmPipeline implements Pipeline {
       log.info(`kernel configuring for ${frame.codec} ${this.dims.width}x${this.dims.height}`);
     }
     if (!this.configured) {
-      // 等参数集定尺寸
+      // wait for parameter sets to pin down dimensions
       this.dropReasons.beforeConfiguration += 1;
       this.statsData.dropped += 1;
       return;
@@ -152,7 +154,7 @@ export class WasmPipeline implements Pipeline {
       if (!frame.keyframe) {
         this.hasKey = false;
         this.dropReasons.suspended += 1;
-        this.statsData.dropped += 1; // 挂起期间仅保留关键帧维持解码器同步
+        this.statsData.dropped += 1; // while suspended, keep only keyframes to maintain decoder sync
         return;
       }
     }
@@ -164,9 +166,10 @@ export class WasmPipeline implements Pipeline {
   }
 
   /**
-   * 有空闲信用时下发队首帧；等待队列超水位则整体清空贴 live edge。
-   * 溢出只作用于未发送的本地帧；年龄只统计本地等待时间，正在解码的慢帧
-   * （大 IDR 常见）不会触发误丢，只有队列真正积压老化才会。
+   * Dispatch the queue head when a credit frees up; if the waiting queue exceeds its watermark,
+   * flush it entirely to stick to the live edge. Overflow only affects locally unsent frames;
+   * age counts local waiting time only — a slow frame that is currently decoding (large IDRs are
+   * common) never triggers a false drop; only genuine backlog aging does.
    */
   private dispatch(): void {
     const kernel = this.kernel;
@@ -204,7 +207,7 @@ export class WasmPipeline implements Pipeline {
         log.info(`kernel configured (${ev.codec}${ev.threads ? `, slice x${ev.threads}` : ', single-threaded'}) init=${this.initMs}ms`);
         return;
       case 'decode-done':
-        // 信用释放：立即补发等待队列的队首
+        // credit released: immediately dispatch the head of the waiting queue
         this.dispatch();
         return;
       case 'frame': {
@@ -236,14 +239,14 @@ export class WasmPipeline implements Pipeline {
           else if (pts !== undefined && !this.coarsePts && this.pacedPresenter) this.pacedPresenter.push([{ pts, item: picture }]);
           else { this.presenter?.clear(); this.presenter?.untimed(); this.pacedPresenter?.clear(); this.drawFrame(ev.yuv, ev.width, ev.height); }
         } else {
-          // 缓冲寄回 worker 复用（挂起未渲染的帧也回收），消除逐帧大分配的 GC 停顿
+          // ship the buffer back to the worker for reuse (frames left unrendered while suspended are also recycled), eliminating per-frame large-allocation GC pauses
           this.kernel?.recycle(ev.yuv);
         }
         return;
       }
       case 'decode-error':
-        // ffmpeg 对个别坏包返回错误是正常容忍（跳帧继续）：
-        // 只有持续报错且始终无输出才判定致命，不参与全局风暴计数
+        // ffmpeg returning errors for the occasional bad packet is normal and tolerated (skip and continue):
+        // only persistent errors with zero output ever count as fatal; excluded from global storm counting
         this.decodeErrors += 1;
         if (this.decodeErrors > 60 && this.statsData.framesOut === 0) {
           this.ctx.onFatal('DECODE_ERROR', { decodeErrors: this.decodeErrors, framesOut: 0 });
@@ -262,7 +265,7 @@ export class WasmPipeline implements Pipeline {
     }
   }
 
-  /** 渲染一帧并回收缓冲。 */
+  /** Render one frame and recycle the buffer. */
   private drawFrame(yuv: ArrayBuffer, width: number, height: number): void {
     if (this.renderer) {
       const started = performance.now();
@@ -276,7 +279,7 @@ export class WasmPipeline implements Pipeline {
         this.ctx.onReady();
       }
     }
-    // 缓冲寄回 worker 复用，消除逐帧大分配的 GC 停顿
+    // ship the buffer back to the worker for reuse, eliminating per-frame large-allocation GC pauses
     this.kernel?.recycle(yuv);
   }
 

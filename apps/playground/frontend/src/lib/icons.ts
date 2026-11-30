@@ -1,6 +1,6 @@
 /**
- * 本地 Iconify 图标集（src/icons.json，lucide 子集）。
- * 通过展开 JSON 数据构造离线 IconifyIcon 对象，不发起网络请求。
+ * Local Iconify icon set (src/icons.json, a lucide subset).
+ * Offline IconifyIcon objects are built by spreading the JSON data; no network requests are made.
  */
 
 import type { ComponentProps } from 'react';
@@ -9,7 +9,7 @@ import lucide from '@/icons.json';
 
 export type IconLike = ComponentProps<typeof Icon>['icon'];
 
-/** JSON 图标数据的可展开结构（IconifyIcon 的 body 为必填，其余可选）。 */
+/** Spreadable structure of the JSON icon data (IconifyIcon's body is required, the rest optional). */
 const collection = lucide.icons as Record<string, { body: string }>;
 
 export const icon = (name: string): IconLike => ({ ...collection[name], width: lucide.width, height: lucide.height });

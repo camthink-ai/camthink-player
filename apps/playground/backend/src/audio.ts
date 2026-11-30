@@ -1,10 +1,10 @@
 /**
- * 音频端点：/audio/stream 下发 440Hz PCM 测试音；/audio/talk 统计对讲上行字节数。
+ * Audio endpoints: /audio/stream sends a 440Hz PCM test tone; /audio/talk counts uplink talkback bytes.
  */
 
 import type { RawData, WebSocket } from 'ws';
 
-/** 处理音频连接；非音频路径返回 false 交由其他模块处理。 */
+/** Handle an audio connection; non-audio paths return false for other modules to handle. */
 export function handleAudioConnection(ws: WebSocket, pathname: string): boolean {
   if (pathname === '/audio/stream') {
     const rate = 48000;

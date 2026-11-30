@@ -24,15 +24,15 @@ describe('PcmRing', () => {
   });
 
   it('超限丢最旧（maxBufferMs）', () => {
-    const ring = new PcmRing(1000, 10); // 最多 10 帧
+    const ring = new PcmRing(1000, 10); // at most 10 frames
     for (let i = 0; i < 5; i++) ring.push(new Float32Array([i, i]));
-    // 10 帧容量，10 帧已推 → 不丢
+    // capacity 10 frames, 10 pushed → nothing dropped
     expect(ring.bufferedFrames).toBe(10);
     ring.push(new Float32Array([9, 9]));
-    // 超限丢最旧一块（2 帧）
+    // over the limit: drop the oldest chunk (2 frames)
     expect(ring.bufferedFrames).toBe(10);
     const out = ring.pull(10)!;
-    expect(out[0]).toBe(1); // 第一块 [0,0] 被丢
+    expect(out[0]).toBe(1); // the first chunk [0,0] was dropped
     expect(out[9]).toBe(9);
   });
 

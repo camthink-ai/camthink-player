@@ -1,5 +1,5 @@
 /**
- * 工作台静态配置：默认值、选项列表与状态文案。
+ * Workbench static configuration: defaults, option lists, and status labels.
  */
 
 import type { AdapterChoice, CodecChoice, LatencyPresetName, PlayMode, SelectKey, SourceKind, TechChoice, TestbedConfig, TestbedState } from '@/types';

@@ -13,12 +13,12 @@ function setup() {
   };
   Object.assign(pipeline, { configured: true, dims: { width: 640, height: 360 }, kernel });
   const frame = (keyframe: boolean, seq: number): EncodedFrame => ({ codec: 'h265', data: new Uint8Array([0, 0, 0, 1, 2, 1]), nalus: [{ offset: 0, size: 6, type: keyframe ? 19 : 1 }], keyframe, seq });
-  /** 模拟一次 decode-done：释放信用并触发补发。 */
+  /** Simulate one decode-done: releases a credit and triggers follow-up dispatch. */
   const ack = () => {
     kernel.inFlight = Math.max(0, kernel.inFlight - 1);
     (pipeline as unknown as { onKernelEvent: (e: { ev: string; seq: number }) => void }).onKernelEvent({ ev: 'decode-done', seq: -1 });
   };
-  /** 把等待队列整体老化 ms（模拟本地排队耗时）。 */
+  /** Age the entire waiting queue by ms (simulating local queueing delay). */
   const ageQueue = (ms: number) => {
     const q = (pipeline as unknown as { waiting: { at: number }[] }).waiting;
     for (const w of q) w.at -= ms;
@@ -31,7 +31,7 @@ describe('WASM backpressure (credit-based dispatch)', () => {
     const { pipeline, kernel, frame, ack } = setup();
     pipeline.submit(frame(true, 0));
     for (let i = 1; i <= 16; i++) pipeline.submit(frame(false, i));
-    expect(kernel.decode).toHaveBeenCalledTimes(3); // 信用上限：其余在本地排队
+    expect(kernel.decode).toHaveBeenCalledTimes(3); // credit limit: the rest queue locally
     expect(kernel.inFlight).toBe(3);
     expect(pipeline.stats().dropped).toBe(0);
     for (let i = 0; i < 14; i++) ack();
@@ -40,11 +40,11 @@ describe('WASM backpressure (credit-based dispatch)', () => {
   });
 
   it('does not trip while the queue is young, even if a single frame decodes slowly', () => {
-    // 回归：旧实现把"正在解码的帧"计入 150ms 阈值，大 IDR 一慢就丢弃整个 GOP
+    // Regression: the old implementation counted the "currently decoding frame" toward the 150ms threshold, so one slow large IDR dropped the whole GOP
     const { pipeline, kernel, frame, ageQueue } = setup();
     pipeline.submit(frame(true, 0));
     for (let i = 1; i <= 12; i++) pipeline.submit(frame(false, i));
-    ageQueue(300); // 队首本地等待 300ms（仍在阈值内），worker 在途 3 帧迟迟无 ack
+    ageQueue(300); // the queue head waits 300ms locally (still within threshold); the worker's 3 in-flight frames get no ack for a long while
     pipeline.submit(frame(false, 13));
     expect(kernel.decode).toHaveBeenCalledTimes(3);
     expect(pipeline.stats().dropped).toBe(0);
@@ -52,11 +52,13 @@ describe('WASM backpressure (credit-based dispatch)', () => {
   });
 
   it('absorbs a deep startup/throttle burst while the queue is young (decode has headroom)', () => {
-    // 场景：wasm 初始化窗口/后台节流突发送达 ~1s 的帧。解码有余量时应全部吞下，
-    // 而不是清队列等下个 IDR（一次 trip = 数秒花屏）
+    // Scenario: a burst delivering ~1s of frames arrives during the wasm init
+    // window / background throttling. When decoding has headroom, all of them
+    // should be absorbed rather than clearing the queue to wait for the next
+    // IDR (one trip = several seconds of visual corruption)
     const { pipeline, kernel, frame } = setup();
     pipeline.submit(frame(true, 0));
-    for (let i = 1; i <= 40; i++) pipeline.submit(frame(false, i)); // 37 帧排队，队首年龄≈0
+    for (let i = 1; i <= 40; i++) pipeline.submit(frame(false, i)); // 37 frames queued, queue-head age ≈ 0
     expect(pipeline.stats().dropped).toBe(0);
     expect(pipeline.stats().wasmDrops?.queueOverflow).toBe(0);
     expect(kernel.decode).toHaveBeenCalledTimes(3);
@@ -67,15 +69,15 @@ describe('WASM backpressure (credit-based dispatch)', () => {
     pipeline.submit(frame(true, 0));
     pipeline.submit(frame(false, 1));
     pipeline.submit(frame(false, 2));
-    for (let i = 3; i <= 10; i++) pipeline.submit(frame(false, i)); // 8 帧排队
-    ageQueue(1600); // 持续追不上：队首老化超过 1.5s 阈值
-    pipeline.submit(frame(false, 11)); // 触发清空（含本帧共 9 帧）
+    for (let i = 3; i <= 10; i++) pipeline.submit(frame(false, i)); // 8 frames queued
+    ageQueue(1600); // persistently falling behind: the queue head ages past the 1.5s threshold
+    pipeline.submit(frame(false, 11)); // triggers the queue clear (9 frames including this one)
     expect(pipeline.stats().wasmDrops).toMatchObject({ queueOverflow: 9 });
-    pipeline.submit(frame(false, 12)); // 已丢参考链：等关键帧
+    pipeline.submit(frame(false, 12)); // reference chain already lost: waiting for a keyframe
     expect(pipeline.stats().wasmDrops).toMatchObject({ waitingForKeyframe: 1 });
     ack(); ack(); ack();
     pipeline.submit(frame(true, 13));
-    expect(kernel.decode).toHaveBeenCalledTimes(4); // f0,f1,f2 + 新关键帧
+    expect(kernel.decode).toHaveBeenCalledTimes(4); // f0,f1,f2 + new keyframe
     expect(pipeline.stats().dropped).toBe(10);
   });
 

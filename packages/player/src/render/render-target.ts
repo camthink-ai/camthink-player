@@ -1,6 +1,7 @@
 /**
- * RenderTargetManager：video + canvas 双元素共存（技术切换不黑屏，底座项目验证的做法）。
- * MSE 管道显示 <video>；WebCodecs/WASM 管道显示 <canvas>。
+ * RenderTargetManager: keeps a video + canvas element pair coexisting (switching
+ * tech does not black out the screen; a pattern validated in the base project).
+ * The MSE pipeline shows the <video>; WebCodecs/WASM pipelines show the <canvas>.
  */
 
 import { createLogger } from '../shared/log';
@@ -10,7 +11,7 @@ const log = createLogger('render');
 export type SurfaceKind = 'video' | 'canvas';
 
 export interface RenderTargetOptions {
-  /** 'contain'（默认）| 'cover' */
+  /** 'contain' (default) | 'cover' */
   objectFit?: 'contain' | 'cover';
 }
 
@@ -21,7 +22,7 @@ export class RenderTargetManager {
   private canvasContext: '2d' | 'webgl' | null = null;
   private activeSurface: SurfaceKind | null = null;
   private readonly objectFit: 'contain' | 'cover';
-  /** 记录我们创建的元素以便销毁时移除 */
+  /** Track elements we created so they can be removed on destroy */
   private ownedElements: HTMLElement[] = [];
   private externalVideo: HTMLVideoElement | null = null;
   private classObserver: MutationObserver | null = null;
@@ -100,7 +101,7 @@ export class RenderTargetManager {
     return this.canvas;
   }
 
-  /** 切换显示面（管道初始化时调用）。 */
+  /** Switch the visible surface (called during pipeline initialization). */
   useSurface(kind: SurfaceKind | null): void {
     this.ensureElements();
     if (kind === this.activeSurface) return;
@@ -110,7 +111,7 @@ export class RenderTargetManager {
     log.debug(`surface -> ${String(kind)}`);
   }
 
-  /** 截图（video 面走临时 canvas 抓帧；canvas 面直接 toBlob）。 */
+  /** Snapshot (the video surface grabs the frame via a temporary canvas; the canvas surface calls toBlob directly). */
   async snapshot(): Promise<Blob> {
     if (this.activeSurface === 'canvas' && this.canvas && this.canvas.width > 0) {
       return new Promise<Blob>((resolve, reject) => {
@@ -122,7 +123,8 @@ export class RenderTargetManager {
       throw new Error('no rendered frame available');
     }
     const c = document.createElement('canvas');
-    // 注意宏块对齐：编码分辨率可能是 1088，videoWidth 已是裁剪后的显示尺寸
+    // Mind macroblock alignment: the coded resolution may be 1088;
+    // videoWidth is already the cropped display size
     c.width = video.videoWidth;
     c.height = video.videoHeight;
     c.getContext('2d')?.drawImage(video, 0, 0, c.width, c.height);

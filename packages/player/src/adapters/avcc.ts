@@ -1,7 +1,7 @@
 import type { EncodedFrame, SourceAdapter } from '../shared/types';
 import { NaluFramer, normalizeToAnnexB } from './base';
 
-/** AVCC（4 字节大端长度前缀）适配器：每条消息为自包含 NALU 序列。 */
+/** AVCC (4-byte big-endian length prefix) adapter: each message is a self-contained NALU sequence. */
 export function createAvccAdapter(): SourceAdapter {
   const framer = new NaluFramer({ framing: 'message', maxBufferBytes: 4 * 1024 * 1024 });
   return {
