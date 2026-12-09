@@ -83,7 +83,8 @@ describe('PacedPresenter', () => {
 
   it('recovers from a large backward timestamp jump and discards stale queued frames', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    const presented: number[] = [], discarded: number[] = [];
+    const presented: number[] = [];
+    const discarded: number[] = [];
     const p = new PacedPresenter<number>({ jitterMs: 200, maxPending: 60, maxLeadMs: 1500, present: i => presented.push(i), discard: i => discarded.push(i) });
     p.push([{ pts: 90000 * 60, item: 1 }]);
     p.push([{ pts: 90000, item: 2 }]);
@@ -107,7 +108,8 @@ describe('PacedPresenter', () => {
 
   it('does not reset on sustained eight-frame live bursts', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    const present = vi.fn(), discard = vi.fn();
+    const present = vi.fn();
+    const discard = vi.fn();
     const p = new PacedPresenter<number>({ jitterMs: 200, maxPending: 60, maxLeadMs: 1500, present, discard });
     for (let group = 0; group < 60; group++) {
       p.push(Array.from({ length: 8 }, (_, index) => ({ pts: (group * 8 + index) * 3000, item: group * 8 + index })));
@@ -135,7 +137,8 @@ describe('PacedPresenter', () => {
 
   it('resynchronizes an overflowing live queue to the newest frame', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
-    const present = vi.fn(), discard = vi.fn();
+    const present = vi.fn();
+    const discard = vi.fn();
     const p = new PacedPresenter<number>({ jitterMs: 100, maxPending: 3, maxLeadMs: 5000, resyncOnOverflow: true, present, discard });
     for (let i = 0; i < 4; i++) p.push([{ pts: i * 3000, item: i }]);
     expect(p.size).toBe(1);

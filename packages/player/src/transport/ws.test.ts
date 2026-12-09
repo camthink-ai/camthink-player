@@ -19,6 +19,18 @@ class FakeWorker {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('transport adapter selection', () => {
+  it.each(['missing', 'constructor'])('reports an unknown adapter %s as a configuration error', (name) => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const transport = new WsTransport();
+    const status = vi.fn();
+    transport.onStatus(status);
+    transport.open('ws://localhost', name);
+    expect(status).toHaveBeenCalledExactlyOnceWith({
+      status: 'configuration-error', message: expect.stringContaining(`unknown adapter: ${name}`),
+    });
+    transport.destroy();
+  });
+
   it('uses auto when the source omits an adapter and preserves explicit choices', () => {
     vi.useFakeTimers();
     vi.stubGlobal('Worker', FakeWorker);

@@ -4,18 +4,24 @@ import { WasmKernelClient } from './kernel-client';
 afterEach(() => vi.unstubAllGlobals());
 
 it('counts one completion per decode even when the worker reports an error first', () => {
-  let instance: FakeWorker;
   class FakeWorker {
+    static instance: FakeWorker;
+
     onmessage: ((event: { data: unknown }) => void) | null = null;
+
     onerror = null;
-    constructor() { instance = this; }
-    postMessage() {}
-    terminate() {}
+
+    constructor() { FakeWorker.instance = this; }
+
+    postMessage = vi.fn();
+
+    terminate = vi.fn();
   }
   vi.stubGlobal('Worker', FakeWorker);
-  const client = new WasmKernelClient({}, () => {});
+  const client = new WasmKernelClient({}, vi.fn());
   expect(client.configure('h265', 640, 360)).toBe(true);
-  instance!.onmessage!({ data: { ev: 'configured', codec: 'h265', threads: 2 } });
+  const { instance } = FakeWorker;
+  instance.onmessage!({ data: { ev: 'configured', codec: 'h265', threads: 2 } });
   client.decode(new Uint8Array([1]), 1);
   client.decode(new Uint8Array([2]), 2);
   instance!.onmessage!({ data: { ev: 'decode-error', seq: 1, ret: -1 } });

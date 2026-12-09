@@ -20,8 +20,8 @@ const recordKey = (row: LogRecordItem | StatsRecordItem): number => {
 const kindNames: Record<LogCategory, string> = { connection: '连接与状态', fallback: '切换与降级', error: '错误', action: '测试操作' };
 type LogTab = 'events' | 'metrics' | 'frames';
 
-const timeText = (value?: string | null): string => value ? new Date(value).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 }) : '—';
-const val = (value: unknown): string | number => value === null || value === undefined ? '—' : String(value);
+const timeText = (value?: string | null): string => (value ? new Date(value).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 }) : '—');
+const val = (value: unknown): string | number => (value === null || value === undefined ? '—' : String(value));
 
 interface LogCenterProps {
   records: { current: RecordItem[] };
@@ -32,41 +32,47 @@ interface LogCenterProps {
 }
 
 function EventRowView({ row }: { row: LogRecordItem }) {
-  return <tr>
-    <td className="log-time">{timeText(row.time)}</td>
-    <td>{kindNames[row.category] || kindNames.action}</td>
-    <td><span className={`level ${row.level}`}>{row.level === 'error' ? '错误' : row.level === 'warning' ? '警告' : '信息'}</span></td>
-    <td className="log-message">{row.message}{row.details ? <details className="log-details"><summary>查看详情</summary><pre>{JSON.stringify(row.details, null, 2)}</pre></details> : null}</td>
-  </tr>;
+  return (
+    <tr>
+      <td className="log-time">{timeText(row.time)}</td>
+      <td>{kindNames[row.category] || kindNames.action}</td>
+      <td><span className={`level ${row.level}`}>{row.level === 'error' ? '错误' : row.level === 'warning' ? '警告' : '信息'}</span></td>
+      <td className="log-message">{row.message}{row.details ? <details className="log-details"><summary>查看详情</summary><pre>{JSON.stringify(row.details, null, 2)}</pre></details> : null}</td>
+    </tr>
+  );
 }
 
 function MetricRowView({ row }: { row: StatsRecordItem }) {
   const d: CTStats | undefined = row.data;
-  return <tr>
-    <td className="log-time">{timeText(row.time)}</td>
-    <td>{val(d?.state)} / {val(d?.tech)}</td>
-    <td>{val(d?.codec)}</td>
-    <td>{val(d?.fps)}</td>
-    <td>{val(d?.bitrateKBps)}</td>
-    <td>{d?.bufferedMs == null ? '—' : Math.round(d.bufferedMs)}</td>
-    <td>{d?.latencyMs == null ? '—' : Math.round(d.latencyMs)}</td>
-    <td>{val(d?.droppedFrames)}</td>
-    <td>{val(d?.reconnects)}</td>
-  </tr>;
+  return (
+    <tr>
+      <td className="log-time">{timeText(row.time)}</td>
+      <td>{val(d?.state)} / {val(d?.tech)}</td>
+      <td>{val(d?.codec)}</td>
+      <td>{val(d?.fps)}</td>
+      <td>{val(d?.bitrateKBps)}</td>
+      <td>{d?.bufferedMs == null ? '—' : Math.round(d.bufferedMs)}</td>
+      <td>{d?.latencyMs == null ? '—' : Math.round(d.latencyMs)}</td>
+      <td>{val(d?.droppedFrames)}</td>
+      <td>{val(d?.reconnects)}</td>
+    </tr>
+  );
 }
 
 function FrameRowView({ row }: { row: FrameRow }) {
-  return <tr>
-    <td className="log-time">{timeText(row.time)}</td>
-    <td>{row.sequence}</td>
-    <td>{row.codec?.toUpperCase()}</td>
-    <td>{row.keyframe ? '关键帧' : '普通帧'}</td>
-    <td>{row.bytes}</td>
-    <td>{row.pts90k}</td>
-    <td>{row.nalTypes?.join(', ')}</td>
-    <td>{row.outcome === 'injected-drop' ? '模拟丢弃' : '发送尝试'}</td>
-    <td className="log-time">{row.connectionId}</td>
-  </tr>;
+  return (
+    <tr>
+      <td className="log-time">{timeText(row.time)}</td>
+      <td>{row.sequence}</td>
+      <td>{row.codec?.toUpperCase()}</td>
+      <td>{row.keyframe ? '关键帧' : '普通帧'}</td>
+      <td>{row.bytes}</td>
+      <td>{row.pts90k}</td>
+      <td>{row.nalTypes?.join(', ')}</td>
+      <td>{row.outcome === 'injected-drop' ? '模拟丢弃' : '发送尝试'}</td>
+      <td className="log-time">{row.connectionId}</td>
+    </tr>
+  );
 }
 
 export function LogCenter({ records, revision, statsRevision, captureId }: LogCenterProps) {
@@ -87,7 +93,7 @@ export function LogCenter({ records, revision, statsRevision, captureId }: LogCe
       const data = await res.json() as FrameLogResponse;
       if (!signal?.aborted) setFrameData(data);
     } catch (e) {
-      if (!signal?.aborted) { setFrameData(null); setFrameError(e instanceof Error && e.message || '获取帧日志失败'); }
+      if (!signal?.aborted) { setFrameData(null); setFrameError((e instanceof Error && e.message) || '获取帧日志失败'); }
     } finally { if (!signal?.aborted) setLoading(false); }
   }, [captureId]);
 
@@ -109,7 +115,7 @@ export function LogCenter({ records, revision, statsRevision, captureId }: LogCe
     // Event and metric records are retained/exported separately; limit rendering work on long tests.
     const source: Array<LogRecordItem | StatsRecordItem | FrameRow> = tab === 'frames'
       ? frameData?.frames ?? []
-      : records.current.filter((row): row is LogRecordItem | StatsRecordItem => tab === 'events' ? row.type === 'log' : row.type === 'stats').slice(-PREVIEW_LIMIT);
+      : records.current.filter((row): row is LogRecordItem | StatsRecordItem => (tab === 'events' ? row.type === 'log' : row.type === 'stats')).slice(-PREVIEW_LIMIT);
     return [...source].reverse().filter(row => {
       if (tab === 'events') { const r = row as LogRecordItem; if (category !== 'all' && r.category !== category) return false; }
       if (tab === 'frames') { const r = row as FrameRow; if (category !== 'all' && (category === 'key' ? !r.keyframe : r.outcome !== category)) return false; }
@@ -135,37 +141,40 @@ export function LogCenter({ records, revision, statsRevision, captureId }: LogCe
     ? [['all', '全部类别'], ['connection', '连接与状态'], ['fallback', '切换与降级'], ['error', '错误'], ['action', '测试操作']]
     : [['all', '全部帧'], ['key', '关键帧'], ['send-attempt', '发送尝试'], ['injected-drop', '模拟丢帧']];
 
-  return <section id="log-center" className="panel log-center" aria-label="日志中心">
-    <div className="panel-heading"><div><span className="heading-icon"><Icon icon={icon('terminal')} /></span><h2>日志中心</h2></div><span className="heading-code">预览与筛选</span></div>
-    <div className="log-toolbar">
-      <div className="log-tabs" role="tablist" aria-label="日志类别">{([['events', '事件'], ['metrics', '指标'], ['frames', '帧数据']] as Array<[LogTab, string]>).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => selectTab(key)}>{label}</button>)}</div>
-      <div className="log-tools">
-        {tab !== 'metrics' && <Select value={category} onValueChange={setCategory}><SelectTrigger aria-label="筛选日志类别" className="log-filter"><SelectValue /></SelectTrigger><SelectContent>{filterOptions.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>}
-        <Input className="log-search" aria-label="搜索日志" placeholder="搜索日志内容" value={term} onChange={e => setTerm(e.target.value)} />
-        {tab === 'frames' && <Button className="button log-action" variant="secondary" onClick={() => refreshFrames()} disabled={loading}><Icon icon={icon('refresh-cw')} />刷新</Button>}
-        {tab === 'frames' && <Button className="button log-action" variant="secondary" onClick={exportFrames} disabled={!captureId}><Icon icon={icon('download')} />导出帧日志</Button>}
-        <Button className="button log-action" variant="secondary" onClick={exportCurrent} disabled={!preview.length}><Icon icon={icon('download')} />导出当前筛选</Button>
+  return (
+    <section id="log-center" className="panel log-center" aria-label="日志中心">
+      <div className="panel-heading"><div><span className="heading-icon"><Icon icon={icon('terminal')} /></span><h2>日志中心</h2></div><span className="heading-code">预览与筛选</span></div>
+      <div className="log-toolbar">
+        <div className="log-tabs" role="tablist" aria-label="日志类别">{([['events', '事件'], ['metrics', '指标'], ['frames', '帧数据']] as Array<[LogTab, string]>).map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => selectTab(key)}>{label}</button>)}</div>
+        <div className="log-tools">
+          {tab !== 'metrics' && <Select value={category} onValueChange={setCategory}><SelectTrigger aria-label="筛选日志类别" className="log-filter"><SelectValue /></SelectTrigger><SelectContent>{filterOptions.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select>}
+          <Input className="log-search" aria-label="搜索日志" placeholder="搜索日志内容" value={term} onChange={e => setTerm(e.target.value)} />
+          {tab === 'frames' && <Button className="button log-action" variant="secondary" onClick={() => refreshFrames()} disabled={loading}><Icon icon={icon('refresh-cw')} />刷新</Button>}
+          {tab === 'frames' && <Button className="button log-action" variant="secondary" onClick={exportFrames} disabled={!captureId}><Icon icon={icon('download')} />导出帧日志</Button>}
+          <Button className="button log-action" variant="secondary" onClick={exportCurrent} disabled={!preview.length}><Icon icon={icon('download')} />导出当前筛选</Button>
+        </div>
       </div>
-    </div>
-    <p className="log-scope">{tab === 'frames' ? '推流端采集的帧元数据，不代表播放器已收到、解码或渲染；点击刷新获取快照。' : tab === 'metrics' ? '播放器每秒上报的统计快照；MSE 距缓存末尾不代表端到端延迟，预览最近 5,000 条。' : '播放器状态、切换、错误和测试操作；预览最近 5,000 条。'}{tab === 'frames' && frameData && frameData.omitted > 0 ? ` 已超过记录上限，遗漏 ${frameData.omitted} 条。` : ''}</p>
-    <div className="log-table-scroll">
-      <table className="log-table">
-        <thead>{tab === 'events' ? <tr><th>时间</th><th>类别</th><th>级别</th><th>内容</th></tr> : tab === 'metrics' ? <tr><th>时间</th><th>状态 / 路径</th><th>编码</th><th>FPS</th><th>速率 KB/s</th><th>缓冲跨度 ms</th><th>距缓存末尾 ms</th><th>丢帧</th><th>重连</th></tr> : <tr><th>时间</th><th>序号</th><th>编码</th><th>类型</th><th>大小 B</th><th>PTS / 90k</th><th>NALU 类型</th><th>结果</th><th>连接 ID</th></tr>}</thead>
-        <tbody>{rows.map(row => tab === 'events'
+      <p className="log-scope">{tab === 'frames' ? '推流端采集的帧元数据，不代表播放器已收到、解码或渲染；点击刷新获取快照。' : tab === 'metrics' ? '播放器每秒上报的统计快照；MSE 距缓存末尾不代表端到端延迟，预览最近 5,000 条。' : '播放器状态、切换、错误和测试操作；预览最近 5,000 条。'}{tab === 'frames' && frameData && frameData.omitted > 0 ? ` 已超过记录上限，遗漏 ${frameData.omitted} 条。` : ''}</p>
+      <div className="log-table-scroll">
+        <table className="log-table">
+          <thead>{tab === 'events' ? <tr><th>时间</th><th>类别</th><th>级别</th><th>内容</th></tr> : tab === 'metrics' ? <tr><th>时间</th><th>状态 / 路径</th><th>编码</th><th>FPS</th><th>速率 KB/s</th><th>缓冲跨度 ms</th><th>距缓存末尾 ms</th><th>丢帧</th><th>重连</th></tr> : <tr><th>时间</th><th>序号</th><th>编码</th><th>类型</th><th>大小 B</th><th>PTS / 90k</th><th>NALU 类型</th><th>结果</th><th>连接 ID</th></tr>}</thead>
+          <tbody>{rows.map(row => (tab === 'events'
           ? <EventRowView key={recordKey(row as LogRecordItem)} row={row as LogRecordItem} />
           : tab === 'metrics'
             ? <MetricRowView key={recordKey(row as StatsRecordItem)} row={row as StatsRecordItem} />
-            : <FrameRowView key={`${(row as FrameRow).connectionId}-${(row as FrameRow).sequence}`} row={row as FrameRow} />)}</tbody>
-      </table>
-      {!rows.length && <div className="log-no-results">{loading ? '正在获取帧记录…' : frameError && tab === 'frames' ? frameError : '没有符合条件的记录。'}</div>}
-    </div>
-    <div className="log-pagination">
-      <span>匹配 {preview.length} 条 · 每页 {PAGE_SIZE} 条{tab === 'frames' && frameData?.capturedAt ? ` · 快照 ${timeText(frameData.capturedAt)}` : ''}</span>
-      <div>
-        <Button className="button" variant="secondary" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>上一页</Button>
-        <span>{safePage + 1} / {totalPages}</span>
-        <Button className="button" variant="secondary" disabled={safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>下一页</Button>
+            : <FrameRowView key={`${(row as FrameRow).connectionId}-${(row as FrameRow).sequence}`} row={row as FrameRow} />))}
+          </tbody>
+        </table>
+        {!rows.length && <div className="log-no-results">{loading ? '正在获取帧记录…' : frameError && tab === 'frames' ? frameError : '没有符合条件的记录。'}</div>}
       </div>
-    </div>
-  </section>;
+      <div className="log-pagination">
+        <span>匹配 {preview.length} 条 · 每页 {PAGE_SIZE} 条{tab === 'frames' && frameData?.capturedAt ? ` · 快照 ${timeText(frameData.capturedAt)}` : ''}</span>
+        <div>
+          <Button className="button" variant="secondary" disabled={safePage === 0} onClick={() => setPage(safePage - 1)}>上一页</Button>
+          <span>{safePage + 1} / {totalPages}</span>
+          <Button className="button" variant="secondary" disabled={safePage >= totalPages - 1} onClick={() => setPage(safePage + 1)}>下一页</Button>
+        </div>
+      </div>
+    </section>
+  );
 }

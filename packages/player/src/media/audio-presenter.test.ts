@@ -7,7 +7,8 @@ describe('audio-clock video presenter', () => {
   it('waits for an early frame and presents it when the audio clock catches up', () => {
     vi.useFakeTimers();
     let clock = 90000;
-    const present = vi.fn(), discard = vi.fn();
+    const present = vi.fn();
+    const discard = vi.fn();
     const scheduler = new AudioPresenter({ clock: () => clock, present, discard, maxDriftMs: 150 });
     scheduler.push('frame', 99000);
     expect(present).not.toHaveBeenCalled();
@@ -21,7 +22,8 @@ describe('audio-clock video presenter', () => {
   it('discards overdue frames while retaining the most recent frame', () => {
     vi.useFakeTimers();
     let clock: number | null = null;
-    const present = vi.fn(), discard = vi.fn();
+    const present = vi.fn();
+    const discard = vi.fn();
     const scheduler = new AudioPresenter({ clock: () => clock, present, discard, maxDriftMs: 150 });
     scheduler.push('old', 90000);
     scheduler.push('new', 99000);

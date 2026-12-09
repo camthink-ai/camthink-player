@@ -14,8 +14,7 @@ export interface AuMeta {
 function startCodes(buffer: Buffer): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   for (let i = 0; i + 3 < buffer.length; i++) {
-    if (buffer[i] === 0 && buffer[i + 1] === 0 && buffer[i + 2] === 1) { out.push([i, 3]); i += 2; }
-    else if (buffer[i] === 0 && buffer[i + 1] === 0 && buffer[i + 2] === 0 && buffer[i + 3] === 1) { out.push([i, 4]); i += 3; }
+    if (buffer[i] === 0 && buffer[i + 1] === 0 && buffer[i + 2] === 1) { out.push([i, 3]); i += 2; } else if (buffer[i] === 0 && buffer[i + 1] === 0 && buffer[i + 2] === 0 && buffer[i + 3] === 1) { out.push([i, 4]); i += 3; }
   }
   return out;
 }
@@ -28,7 +27,7 @@ export function describeAu(buffer: Buffer, codec: CodecName): AuMeta {
   const starts = startCodes(buffer);
   const nalus = starts.map(([pos, size], i) => buffer.subarray(pos + size, starts[i + 1]?.[0] ?? buffer.length)).filter(n => n.length);
   const types = nalus.map(n => nalType(n, codec));
-  return { nalTypes: types, keyframe: types.some(t => codec === 'h264' ? t === 5 : t >= 16 && t <= 21) };
+  return { nalTypes: types, keyframe: types.some(t => (codec === 'h264' ? t === 5 : t >= 16 && t <= 21)) };
 }
 
 export function wrapAu(buffer: Buffer, adapter: AdapterName, _codec: CodecName, _pts: number): Buffer {

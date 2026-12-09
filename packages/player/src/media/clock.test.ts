@@ -9,12 +9,12 @@ describe('MediaClock', () => {
     let timedResult = timestamped.next(0);
     let untimedResult = untimed.next();
     for (let i = 1; i <= 8; i++) {
-      now = i * 1000 / fps;
-      timedResult = timestamped.next(Math.round(i * 90000 / fps));
+      now = (i * 1000) / fps;
+      timedResult = timestamped.next(Math.round((i * 90000) / fps));
       untimedResult = untimed.next();
     }
     expect(timedResult.fps).toBe(fps);
-    expect(timedResult.ptsRelative).toBe(Math.round(8 * 90000 / fps));
+    expect(timedResult.ptsRelative).toBe(Math.round((8 * 90000) / fps));
     expect(untimedResult.fps).toBe(fps);
   });
   it('设备 PTS 单调 → 动态帧率估计 + DTS 合成', () => {

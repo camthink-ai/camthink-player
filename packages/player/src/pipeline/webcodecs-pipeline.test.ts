@@ -7,7 +7,10 @@ import { WebCodecsPipeline } from './webcodecs-pipeline';
 function makePipeline() {
   const ctx = {
     latency: resolveLatencyParams('balanced'),
-    onFatal: vi.fn(), onReady: vi.fn(), objectFit: 'contain', mode: 'live',
+    onFatal: vi.fn(),
+onReady: vi.fn(),
+objectFit: 'contain',
+mode: 'live',
   } as unknown as PipelineContext;
   const pipeline = new WebCodecsPipeline(ctx);
   const internal = pipeline as unknown as {
@@ -20,23 +23,26 @@ function makePipeline() {
 }
 
 function encoded(keyframe: boolean): EncodedFrame {
-  return { codec: 'h264', data: new Uint8Array([0, 0, 0, 1, keyframe ? 0x65 : 0x41]),
-    nalus: [{ offset: 0, size: 5, type: keyframe ? 5 : 1 }], keyframe, seq: 1 };
+  return { codec: 'h264',
+data: new Uint8Array([0, 0, 0, 1, keyframe ? 0x65 : 0x41]),
+    nalus: [{ offset: 0, size: 5, type: keyframe ? 5 : 1 }],
+keyframe,
+seq: 1 };
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('WebCodecs buffering', () => {
   it('reconfigures changed H.264 parameter sets and stops safely if configuration fails', () => {
-    vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
+    vi.stubGlobal('EncodedVideoChunk', class {});
     const { pipeline } = makePipeline();
     const state = pipeline as unknown as { decoder: any; sps: Uint8Array; pps: Uint8Array; ctx: PipelineContext };
     const decoder = { decodeQueueSize: 0, decode: vi.fn(), reset: vi.fn(), configure: vi.fn(), state: 'configured', close: vi.fn() };
     state.decoder = decoder;
     state.sps = new Uint8Array([0x67, 0x42, 0, 0x1e, 0x80]);
     state.pps = new Uint8Array([0x68, 0x80]);
-    const data = new Uint8Array([0,0,0,1,0x67,0x42,0,0x1f,0x80, 0,0,0,1,0x68,0x81, 0,0,0,1,0x65,0x80]);
-    const changed: EncodedFrame = { codec:'h264', data, nalus:[{offset:0,size:9,type:7},{offset:9,size:6,type:8},{offset:15,size:6,type:5}], keyframe:true, seq:1 };
+    const data = new Uint8Array([0, 0, 0, 1, 0x67, 0x42, 0, 0x1f, 0x80, 0, 0, 0, 1, 0x68, 0x81, 0, 0, 0, 1, 0x65, 0x80]);
+    const changed: EncodedFrame = { codec: 'h264', data, nalus: [{ offset: 0, size: 9, type: 7 }, { offset: 9, size: 6, type: 8 }, { offset: 15, size: 6, type: 5 }], keyframe: true, seq: 1 };
     pipeline.submit(changed);
     expect(decoder.configure).toHaveBeenCalledOnce();
     expect(decoder.decode).toHaveBeenCalledOnce();
@@ -48,7 +54,7 @@ describe('WebCodecs buffering', () => {
     expect(decoder.decode).toHaveBeenCalledOnce();
   });
   it('waits for a keyframe after dropping a frame due to decoder backpressure', () => {
-    vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
+    vi.stubGlobal('EncodedVideoChunk', class {});
     const { pipeline, internal } = makePipeline();
     const decoder = { decodeQueueSize: 0, decode: vi.fn() };
     internal.decoder = decoder;
@@ -132,8 +138,7 @@ describe('WebCodecs buffering', () => {
     internal.ctx2d = {};
     internal.canvas = {};
     const render = vi.spyOn(internal, 'renderFrame').mockImplementation(() => undefined);
-    const frames = Array.from({ length: 31 }, (_, i) =>
-      ({ timestamp: i * 33_000, close: vi.fn() }) as unknown as VideoFrame);
+    const frames = Array.from({ length: 31 }, (_, i) => ({ timestamp: i * 33_000, close: vi.fn() }) as unknown as VideoFrame);
     frames.forEach((frame) => internal.enqueueFrame(frame));
     expect(pipeline.stats().dropped).toBe(30);
     expect(frames[0].close).toHaveBeenCalledOnce();
@@ -150,16 +155,15 @@ describe('WebCodecs buffering', () => {
   });
 });
 
-
 describe('WebCodecs live background recovery', () => {
   it('discards queued work, skips background decoding and resumes at a new keyframe', () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', globalThis);
-    vi.stubGlobal('EncodedVideoChunk', class { constructor(_init: unknown) {} });
+    vi.stubGlobal('EncodedVideoChunk', class {});
     const doc = new EventTarget() as EventTarget & { hidden: boolean };
     doc.hidden = false;
     vi.stubGlobal('document', doc);
-    const { pipeline, internal } = makePipeline();
+    const { pipeline } = makePipeline();
     const decoder = { decodeQueueSize: 0, decode: vi.fn(), reset: vi.fn(), configure: vi.fn(), state: 'configured', close: vi.fn() };
     const privateState = pipeline as unknown as { decoder: typeof decoder; decoderConfig: VideoDecoderConfig; ctx2d: object; canvas: object; onVisibilityChange: () => void; enqueueFrame: (frame: VideoFrame) => void };
     privateState.decoder = decoder;

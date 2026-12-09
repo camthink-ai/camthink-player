@@ -66,8 +66,7 @@ export function avccToAnnexB(data: Uint8Array): Uint8Array | null {
   const parts: Uint8Array[] = [];
   let idx = 0;
   while (idx + 4 <= data.length) {
-    const len =
-      ((data[idx] << 24) | (data[idx + 1] << 16) | (data[idx + 2] << 8) | data[idx + 3]) >>> 0;
+    const len =      ((data[idx] << 24) | (data[idx + 1] << 16) | (data[idx + 2] << 8) | data[idx + 3]) >>> 0;
     idx += 4;
     if (len <= 0 || idx + len > data.length) return null;
     parts.push(START_CODE, data.subarray(idx, idx + len));
@@ -94,9 +93,13 @@ export function singleAvccToAnnexB(data: Uint8Array): Uint8Array | null {
 
 export class NaluFramer {
   private buf: Uint8Array = new Uint8Array(0);
+
   private pendingAu: NaluRecord[] = [];
+
   private readonly framing: 'stream' | 'message';
+
   private readonly maxBufferBytes: number;
+
   private seq = 0;
 
   /** Most recent SPS payload for change detection. */

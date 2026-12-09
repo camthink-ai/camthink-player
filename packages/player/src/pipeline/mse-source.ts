@@ -73,7 +73,7 @@ export class MseSource {
   private readonly onVisibilityChange = () => {
     if (document.hidden || this.suspended || this.playbackMode) return;
     this.seekToLiveEdge();
-    if (this.video.paused) this.video.play().catch(() => undefined);
+    this.startPlayback();
   };
 
   private readonly onVideoError = (e: Event) => this.handleVideoError(e);
@@ -176,7 +176,11 @@ export class MseSource {
     this.updateend = 1;
     const sb = this.sourceBuffer;
     if (!sb || !this.mediaSource || this.mediaSource.readyState !== 'open') return;
-    if (this.suspended || this.playbackMode) return; // playback: no frame chasing
+    if (!this.suspended && !this.playbackMode) this.chaseLiveEdge(sb);
+    if (!this.suspended || this.playbackMode) this.flushQueue();
+  }
+
+  private chaseLiveEdge(sb: SourceBuffer): void {
     try {
       const { buffered } = sb;
       if (buffered.length === 0) return;
@@ -205,7 +209,6 @@ export class MseSource {
     } catch (err) {
       log.warn('chase error', err);
     }
-    this.flushQueue();
   }
 
   private flushQueue(): void {
@@ -236,20 +239,23 @@ export class MseSource {
     try {
       sb.appendBuffer(merged);
       this.updateend = 0;
-      if (this.video.paused) {
-        this.video.play().then(() => {
-          if (!this.started) {
-            this.started = true;
-            this.cb.onStarted();
-          }
-        }).catch(() => {
-          // browser refused autoplay (Chrome battery-saver pause): retried on the next append or when returning to the foreground
-        });
-      }
+      this.startPlayback();
     } catch (err) {
       log.error('appendBuffer failed', err);
       this.cb.onFatal('DECODE_ERROR', err);
     }
+  }
+
+  private startPlayback(): void {
+    if (this.suspended || !this.video.paused) return;
+    const { generation } = this;
+    this.video.play().then(() => {
+      if (generation !== this.generation || this.suspended || this.started) return;
+      this.started = true;
+      this.cb.onStarted();
+    }).catch(() => {
+      // Retry autoplay on the next append or when returning to the foreground.
+    });
   }
 
   /** Trim the buffer window on an independent timer (remove must not run inside updateend — it would recurse). */
@@ -355,7 +361,7 @@ export class MseSource {
   resume(): void {
     this.suspended = false;
     if (!this.playbackMode) this.seekToLiveEdge();
-    this.video.play().catch(() => undefined);
+    this.startPlayback();
     this.flushQueue();
   }
 

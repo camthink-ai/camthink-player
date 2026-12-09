@@ -50,12 +50,13 @@ export function useCTPlayer(options: UseCTPlayerOptions) {
   );
 
   watch(
-    () => toValue(options.source),
-    (src) => {
-      const p = player.value;
+    [player, () => toValue(options.source)],
+    ([p, src], _previous, onCleanup) => {
       if (!p || !src) return;
-      void p.play(src).catch((err: unknown) => {
-        error.value = { code: 'NETWORK_ERROR', fatal: true, detail: String(err) };
+      let active = true;
+      onCleanup(() => { active = false; });
+      p.play(src).catch((err: unknown) => {
+        if (active) error.value = { code: 'NETWORK_ERROR', fatal: true, detail: String(err) };
       });
     },
     { immediate: true }

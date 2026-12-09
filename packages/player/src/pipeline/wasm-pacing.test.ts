@@ -7,8 +7,10 @@ const draw = vi.hoisted(() => vi.fn());
 vi.mock('../render/webgl-yuv', () => ({
   WebGLYuvRenderer: class {
     available = true;
+
     draw = draw;
-    destroy() {}
+
+    destroy = vi.fn();
   },
 }));
 
@@ -18,7 +20,10 @@ function setup(preset: 'raw' | 'stable', audioClock?: () => number | null) {
   const ctx = {
     render: { getCanvas: () => ({}), useSurface: vi.fn() },
     latency: resolveLatencyParams(preset),
-    onFatal: vi.fn(), onReady: vi.fn(), objectFit: 'contain', mode: 'live',
+    onFatal: vi.fn(),
+onReady: vi.fn(),
+objectFit: 'contain',
+mode: 'live',
     ...(audioClock ? { audioClock: { getPts90k: audioClock, maxDriftMs: 150 } } : {}),
   } as unknown as PipelineContext;
   const pipeline = new WasmPipeline(ctx);
@@ -53,13 +58,13 @@ describe('WASM presentation pacing', () => {
     emit(0);
     for (let i = 1; i <= 8; i++) {
       vi.advanceTimersByTime(1000 / fps);
-      emit(Math.round(i * 90000 / fps));
+      emit(Math.round((i * 90000) / fps));
     }
     expect((pipeline as unknown as { coarsePts: boolean }).coarsePts).toBe(false);
     const start = draw.mock.calls.length;
     for (let i = 9; i <= 13; i++) {
       vi.advanceTimersByTime(1000 / fps);
-      emit(Math.round(i * 90000 / fps));
+      emit(Math.round((i * 90000) / fps));
     }
     vi.advanceTimersByTime(500);
     expect(draw.mock.calls.length - start).toBeGreaterThanOrEqual(4);

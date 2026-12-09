@@ -36,10 +36,15 @@ interface Entry<T> {
 
 export class PtsReorderBuffer<T> {
   private readonly window: number;
+
   private readonly maxDepth: number;
+
   private readonly resetThreshold: number;
+
   private readonly onDiscard: ((items: T[]) => void) | null;
+
   private buf: Entry<T>[] = []; // Sorted by PTS.
+
   private maxSeen: number | null = null;
 
   constructor(opts: PtsReorderOptions<T> = {}) {
@@ -54,7 +59,7 @@ export class PtsReorderBuffer<T> {
   }
 
   /** Compare timestamps while accounting for unsigned 32-bit wraparound. */
-  private before(a: number, b: number): boolean {
+  private static before(a: number, b: number): boolean {
     return ((a - b) | 0) < 0;
   }
 
@@ -67,9 +72,9 @@ export class PtsReorderBuffer<T> {
       this.maxSeen = null;
       this.onDiscard?.(dropped.map(e => e.item));
     }
-    if (this.maxSeen === null || this.before(this.maxSeen, pts)) this.maxSeen = pts;
+    if (this.maxSeen === null || PtsReorderBuffer.before(this.maxSeen, pts)) this.maxSeen = pts;
     let i = this.buf.length;
-    while (i > 0 && this.before(pts, this.buf[i - 1].pts)) i--;
+    while (i > 0 && PtsReorderBuffer.before(pts, this.buf[i - 1].pts)) i--;
     this.buf.splice(i, 0, { pts, item });
     return this.release();
   }
@@ -77,7 +82,7 @@ export class PtsReorderBuffer<T> {
   /** Release frames strictly earlier than the given PTS. */
   flushBefore(pts: number): ReleasedEntry<T>[] {
     const out: ReleasedEntry<T>[] = [];
-    while (this.buf.length > 0 && this.before(this.buf[0].pts, pts)) out.push(this.buf.shift()!);
+    while (this.buf.length > 0 && PtsReorderBuffer.before(this.buf[0].pts, pts)) out.push(this.buf.shift()!);
     return out;
   }
 

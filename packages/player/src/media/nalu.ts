@@ -127,8 +127,7 @@ export function nalCodecHint(rawHeader: number): VideoCodec | null {
  */
 export function isSingleAvccNalu(data: Uint8Array): boolean {
   if (data.length < 5) return false;
-  const first =
-    ((data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3]) >>> 0;
+  const first =    ((data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3]) >>> 0;
   return first > 0 && first + 4 === data.length;
 }
 

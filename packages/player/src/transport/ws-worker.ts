@@ -6,7 +6,6 @@
 
 import { createBuiltinAdapter } from '../adapters/registry';
 import type {
-  AdapterDescriptor,
   EncodedFrame,
   TransportStatus,
   WorkerCommand,
@@ -14,7 +13,7 @@ import type {
 } from '../shared/types';
 import { WsDriver } from './driver';
 
-const ctx = self as unknown as {
+const ctx = globalThis as unknown as {
   postMessage(msg: WorkerEvent, transfer?: Transferable[]): void;
   onmessage: ((e: MessageEvent<WorkerCommand>) => void) | null;
 };
@@ -36,9 +35,12 @@ ctx.onmessage = (e: MessageEvent<WorkerCommand>) => {
   switch (msg.cmd) {
     case 'connect': {
       teardown();
-      const adapter = createBuiltinAdapter(msg.adapter);
-      if (!adapter) {
-        postStatus({ status: 'error', message: `unknown adapter: ${msg.adapter.name}` });
+      let adapter;
+      try {
+        adapter = createBuiltinAdapter(msg.adapter);
+        if (!adapter) throw new Error(`unknown adapter: ${msg.adapter.name}`);
+      } catch (err) {
+        postStatus({ status: 'configuration-error', message: `adapter: ${String(err)}` });
         return;
       }
       driver = new WsDriver(adapter, {

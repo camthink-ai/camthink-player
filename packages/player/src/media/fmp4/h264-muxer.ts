@@ -19,11 +19,12 @@ import {
  */
 export function buildAvcConfigurationRecord(sps: Uint8Array, pps: Uint8Array): Uint8Array {
   const content = new Uint8Array(11 + sps.length + pps.length);
+  const [, profileIdc, profileCompatibility, levelIdc] = sps;
   let i = 0;
   content[i++] = 1; // configurationVersion
-  content[i++] = sps[1]; // profile_idc
-  content[i++] = sps[2]; // profileCompatibility
-  content[i++] = sps[3]; // level_idc
+  content[i++] = profileIdc;
+  content[i++] = profileCompatibility;
+  content[i++] = levelIdc;
   content[i++] = 0xff; // lengthSizeMinusOne = 3
   content[i++] = 0xe1; // numOfSequenceParameterSets = 1
   content[i++] = (sps.length >> 8) & 0xff;
@@ -38,6 +39,7 @@ export function buildAvcConfigurationRecord(sps: Uint8Array, pps: Uint8Array): U
 }
 
 export class H264Muxer extends FragmentMuxerBase {
+  // eslint-disable-next-line class-methods-use-this -- Init segment construction does not advance fragment state.
   createInitSegment(sps: Uint8Array, pps: Uint8Array, width: number, height: number): Uint8Array {
     const entry = visualSampleEntry('avc1', box('avcC', buildAvcConfigurationRecord(sps, pps)), width, height);
     return concat(createInitSegmentBoxes(ftyp('isom', 512, ['isom', 'iso2', 'avc1']), entry, width, height));

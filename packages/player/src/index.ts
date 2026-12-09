@@ -33,4 +33,3 @@ export { DEFAULT_RECONNECT_POLICY } from './transport/reconnect';
 export { PcmRing } from './audio/pcm-ring';
 export { PcmAudioChannel } from './audio/pcm-channel';
 export { AudioTalker } from './audio/talker';
-

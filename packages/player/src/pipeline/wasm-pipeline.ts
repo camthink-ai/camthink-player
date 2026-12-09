@@ -44,28 +44,50 @@ export class WasmPipeline implements Pipeline {
   readonly tech = 'wasm';
 
   private kernel: WasmKernelClient | null = null;
+
   private renderer: WebGLYuvRenderer | null = null;
+
   private presenter: AudioPresenter<{ yuv: ArrayBuffer; width: number; height: number }> | null = null;
+
   private pacedPresenter: PacedPresenter<{ yuv: ArrayBuffer; width: number; height: number }> | null = null;
+
   private readonly untimedClock = new MediaClock({ now: () => performance.now() });
+
   private lastOutputPts: number | undefined;
+
   private coarsePts = false;
+
   private finePtsStreak = 0;
+
   private configured = false;
+
   private hasKey = false;
+
   private suspended = false;
+
   private readyReported = false;
+
   private decodeErrors = 0;
+
   private configureStarted = 0;
+
   private initMs: number | null = null;
+
   private renderTotalMs = 0;
+
   private renderSamples = 0;
+
   private readonly drawTiming = new DrawTiming();
+
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
+
   private dropReasons = { beforeConfiguration: 0, waitingForKeyframe: 0, queueOverflow: 0, suspended: 0, presentation: 0 };
+
   /** Frames waiting to be dispatched to the worker (credit-based: sent only while in-flight < MAX_INFLIGHT_DECODES) */
   private waiting: { frame: EncodedFrame; at: number }[] = [];
+
   private peakQueueLen = 0;
+
   /** Dimensions parsed from the SPS (Create needs the real width/height to allocate output buffers) */
   private dims: { width: number; height: number } | null = null;
 
@@ -159,7 +181,7 @@ export class WasmPipeline implements Pipeline {
       }
     }
 
-    const kernel = this.kernel;
+    const { kernel } = this;
     if (!kernel) return;
     this.waiting.push({ frame, at: performance.now() });
     this.dispatch();
@@ -172,11 +194,11 @@ export class WasmPipeline implements Pipeline {
    * common) never triggers a false drop; only genuine backlog aging does.
    */
   private dispatch(): void {
-    const kernel = this.kernel;
+    const { kernel } = this;
     if (!kernel) return;
     const head = this.waiting[0];
-    if (this.waiting.length > QUEUE_HARD_LIMIT ||
-        (this.waiting.length >= QUEUE_SOFT_DEPTH && head && performance.now() - head.at > QUEUE_HEAD_MAX_AGE_MS)) {
+    if (this.waiting.length > QUEUE_HARD_LIMIT
+        || (this.waiting.length >= QUEUE_SOFT_DEPTH && head && performance.now() - head.at > QUEUE_HEAD_MAX_AGE_MS)) {
       // Resume at the newest recent keyframe already in the queue, if any.
       // Older in-flight frames remain before it in worker decode order.
       const now = performance.now();
@@ -259,9 +281,8 @@ export class WasmPipeline implements Pipeline {
       case 'load-error':
         log.error('kernel fatal', ev);
         this.ctx.onFatal('WASM_LOAD_FAILED', ev);
-        return;
+        break;
       default:
-        return;
     }
   }
 
@@ -300,16 +321,29 @@ export class WasmPipeline implements Pipeline {
 
   stats(): PipelineStats {
     const timings = this.kernel?.timings;
-    return { ...this.statsData, ...(this.presenter ? { avSync: this.presenter.snapshot() } : {}), ...(this.pacedPresenter ? { wasmPresentation: this.pacedPresenter.diagnostics } : {}), drawTiming: this.drawTiming.snapshot(performance.now()), decodeErrors: this.decodeErrors, wasmDrops: { ...this.dropReasons }, wasmPerf: {
-      decodeMs: timings?.decodeMs ?? null, roundTripMs: timings?.roundTripMs ?? null,
-      recentDecodeMs: timings?.recentDecodeMs ?? null, recentDecodeP95Ms: timings?.recentDecodeP95Ms ?? null, threads: timings?.threads ?? null,
-      renderMs: this.renderSamples ? this.renderTotalMs / this.renderSamples : null,
-      queue: (this.kernel?.inFlight ?? 0) + this.waiting.length,
-      peakQueue: Math.max(timings?.peakQueue ?? 0, this.peakQueueLen),
-      samples: timings?.completed ?? 0, initMs: this.initMs,
-    } };
+    return {
+      ...this.statsData,
+      ...(this.presenter ? { avSync: this.presenter.snapshot() } : {}),
+      ...(this.pacedPresenter ? { wasmPresentation: this.pacedPresenter.diagnostics } : {}),
+      drawTiming: this.drawTiming.snapshot(performance.now()),
+      decodeErrors: this.decodeErrors,
+      wasmDrops: { ...this.dropReasons },
+      wasmPerf: {
+        decodeMs: timings?.decodeMs ?? null,
+        roundTripMs: timings?.roundTripMs ?? null,
+        recentDecodeMs: timings?.recentDecodeMs ?? null,
+        recentDecodeP95Ms: timings?.recentDecodeP95Ms ?? null,
+        threads: timings?.threads ?? null,
+        renderMs: this.renderSamples ? this.renderTotalMs / this.renderSamples : null,
+        queue: (this.kernel?.inFlight ?? 0) + this.waiting.length,
+        peakQueue: Math.max(timings?.peakQueue ?? 0, this.peakQueueLen),
+        samples: timings?.completed ?? 0,
+        initMs: this.initMs,
+      },
+    };
   }
 
+  // eslint-disable-next-line class-methods-use-this -- The canvas pipeline implements the shared latency API.
   latencyInfo(): { latencyMs: number | null; bufferedMs: number | null } {
     return { latencyMs: null, bufferedMs: null };
   }

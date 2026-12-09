@@ -32,11 +32,14 @@ export class WebCodecsPipeline implements Pipeline {
   readonly tech = 'webcodecs';
 
   private decoder: VideoDecoder | null = null;
+
   private decoderConfig: VideoDecoderConfig | null = null;
+
   private background = false;
+
   private readonly onVisibilityChange = () => {
     if (this.ctx.mode !== 'live' || typeof document === 'undefined') return;
-    const hidden = document.hidden;
+    const { hidden } = document;
     if (hidden === this.background) return;
     this.background = hidden;
     this.drawTiming.pause();
@@ -60,29 +63,50 @@ export class WebCodecsPipeline implements Pipeline {
       this.ctx.onFatal('CONFIGURE_FAILED', err instanceof Error ? err.message : String(err));
     }
   };
+
   private ctx2d: CanvasRenderingContext2D | null = null;
+
   private canvas: HTMLCanvasElement | null = null;
+
   private sps: Uint8Array | null = null;
+
   private pps: Uint8Array | null = null;
+
   private vps: Uint8Array | null = null;
+
   private hevcCodec: string | null = null;
+
   private configuringHevc = false;
+
   private pendingHevc: EncodedFrame[] = [];
+
   private pendingHevcBytes = 0;
+
   private generation = 0;
+
   private hasKey = false;
+
   private clock = new MediaClock();
+
   private frameCount = 0;
+
   private readyReported = false;
+
   private presenting = true;
+
   private readonly drawTiming = new DrawTiming();
+
   private statsData: PipelineStats = { framesIn: 0, framesOut: 0, dropped: 0 };
 
   // presentation scheduler state
   private presentQueue: { frame: VideoFrame; dueMs: number }[] = [];
+
   private renderEpochMs: number | null = null;
+
   private renderBaseUs: number | null = null;
+
   private lastChunkTsUs: number | null = null;
+
   private presentTimer: number | null = null;
 
   constructor(private readonly ctx: PipelineContext) {}
@@ -108,16 +132,16 @@ export class WebCodecsPipeline implements Pipeline {
   submit(frame: EncodedFrame): void {
     this.statsData.framesIn += 1;
     if (frame.codec === 'h264' && this.decoder) {
-      let sps = this.sps;
-      let pps = this.pps;
+      let { sps } = this;
+      let { pps } = this;
       for (const nal of frame.nalus) {
         const payload = frame.data.subarray(nal.offset + 4, nal.offset + nal.size);
         if (nal.type === 7) sps = payload.slice();
         else if (nal.type === 8) pps = payload.slice();
       }
-      if (sps && pps && this.sps && this.pps &&
-          (!bytesEqual(sps, this.sps) || !bytesEqual(pps, this.pps))) {
-        const decoder = this.decoder;
+      if (sps && pps && this.sps && this.pps
+          && (!bytesEqual(sps, this.sps) || !bytesEqual(pps, this.pps))) {
+        const { decoder } = this;
         const config: VideoDecoderConfig = {
           codec: h264CodecString(sps), description: buildAvcConfigurationRecord(sps, pps), optimizeForLatency: true,
         };
@@ -171,7 +195,7 @@ export class WebCodecsPipeline implements Pipeline {
       if (!this.decoder) return; // configure failure already went through onFatal
     }
 
-    const hasSlice = frame.nalus.some((n) => frame.codec === 'h265' ? isHevcVcl(n.type) : n.type >= 1 && n.type <= 5);
+    const hasSlice = frame.nalus.some((n) => (frame.codec === 'h265' ? isHevcVcl(n.type) : n.type >= 1 && n.type <= 5));
     const keyframe = frame.codec === 'h265' ? frame.nalus.some(n => isHevcRap(n.type)) : frame.keyframe;
     if (!hasSlice) return;
     // Hidden live sessions deliberately skip decoding, not a decoder/network failure.
@@ -244,7 +268,7 @@ export class WebCodecsPipeline implements Pipeline {
       const ptl = parseHevcSpsPtl(this.sps);
       if (!ptl) { this.pendingHevc = []; this.pendingHevcBytes = 0; this.ctx.onFatal('CONFIGURE_FAILED', 'Invalid HEVC SPS profile'); return; }
       this.configuringHevc = true;
-      void this.configureHevc(hevcCodecString(ptl), this.generation);
+      this.configureHevc(hevcCodecString(ptl), this.generation);
     }
   }
 
@@ -322,10 +346,10 @@ export class WebCodecsPipeline implements Pipeline {
     const now = performance.now();
     const backtrackUs = this.lastChunkTsUs === null ? 0 : this.lastChunkTsUs - frame.timestamp;
     if (
-      this.renderBaseUs === null ||
-      this.renderEpochMs === null ||
-      this.lastChunkTsUs === null ||
-      backtrackUs > REORDER_BACKTRACK_REANCHOR_US
+      this.renderBaseUs === null
+      || this.renderEpochMs === null
+      || this.lastChunkTsUs === null
+      || backtrackUs > REORDER_BACKTRACK_REANCHOR_US
     ) {
       // first frame / large backtrack (timeline restart, 90kHz wraparound): re-anchor
       this.renderBaseUs = frame.timestamp;
@@ -425,8 +449,7 @@ export class WebCodecsPipeline implements Pipeline {
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.fillStyle = 'black';
     c.fillRect(0, 0, cssW, cssH);
-    const scale =
-      this.ctx.objectFit === 'cover'
+    const scale =      this.ctx.objectFit === 'cover'
         ? Math.max(cssW / frame.displayWidth, cssH / frame.displayHeight)
         : Math.min(cssW / frame.displayWidth, cssH / frame.displayHeight);
     const drawW = frame.displayWidth * scale;
@@ -459,6 +482,7 @@ export class WebCodecsPipeline implements Pipeline {
     return { ...this.statsData, drawTiming: this.drawTiming.snapshot(performance.now()) };
   }
 
+  // eslint-disable-next-line class-methods-use-this -- The canvas pipeline implements the shared latency API.
   latencyInfo(): { latencyMs: number | null; bufferedMs: number | null } {
     return { latencyMs: null, bufferedMs: null };
   }

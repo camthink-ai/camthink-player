@@ -13,9 +13,8 @@ export const BUILTIN_ADAPTERS: Record<string, AdapterFactory> = {
 };
 
 export function createBuiltinAdapter(desc: AdapterDescriptor): SourceAdapter | null {
-  const factory = BUILTIN_ADAPTERS[desc.name];
-  if (!factory) return null;
-  const adapter = factory(desc.options);
+  if (!isBuiltinAdapter(desc.name)) return null;
+  const adapter = BUILTIN_ADAPTERS[desc.name](desc.options);
   const headerBytes = desc.options?.headerBytes ?? 0;
   if (typeof headerBytes !== 'number' || !Number.isSafeInteger(headerBytes) || headerBytes < 0 || headerBytes > 65536) {
     throw new Error('headerBytes must be an integer between 0 and 65536');
@@ -38,6 +37,5 @@ export function createBuiltinAdapter(desc: AdapterDescriptor): SourceAdapter | n
 }
 
 export function isBuiltinAdapter(name: string): boolean {
-  return name in BUILTIN_ADAPTERS;
+  return Object.prototype.hasOwnProperty.call(BUILTIN_ADAPTERS, name);
 }
-

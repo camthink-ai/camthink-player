@@ -77,14 +77,22 @@ export function selectTechChain(
 
 export class FallbackMachine {
   state: FsmStateName = 'idle';
+
   techChain: TechKind[] = [];
+
   techIndex = -1;
+
   codec: VideoCodec | null = null;
+
   private capability: CapabilityProfile | null = null;
+
   private policy: FallbackPolicy | null = null;
+
   private restarts = 0;
+
   /** Stream-level degradation is requested only once: after a decline, never re-request (otherwise infinite loop with the host). */
   private streamFallbackTried = false;
+
   private streamFallbackCause: CTErrorCode = 'CODEC_MISMATCH';
 
   get currentTech(): TechKind | null {
@@ -107,6 +115,7 @@ export class FallbackMachine {
         return this.onStreamDeclined();
       case 'stall':
         return this.onStall();
+      // no default
     }
   }
 

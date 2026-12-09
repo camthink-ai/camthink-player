@@ -18,7 +18,6 @@ import type {
   LatencyPresetName,
   PlayMode,
   PlayerState,
-  StreamChangeRequest,
   StreamChangeResponse,
   TechKind,
   TransportStatus,
@@ -88,6 +87,12 @@ export class CTPlayer {
   private playing = false;
 
   private sessionGeneration = 0;
+
+  private finishStreamChange: ((response: StreamChangeResponse | null) => void) | null = null;
+
+  private synchronousStreamReply: ((response: StreamChangeResponse) => void) | null = null;
+
+  private streamReplyMayBeStale = false;
 
   // Statistics
   private statsTimer: ReturnType<typeof setInterval> | null = null;
@@ -162,30 +167,34 @@ export class CTPlayer {
     this.health.start();
 
     this.setState('connecting');
+    if (generation !== this.sessionGeneration) return;
     this.transport = new WsTransport();
     this.transport.onStatus((s) => this.onTransportStatus(s));
     this.transport.onFrame((f) => this.onFrame(f));
     this.transport.open(source.transport.url, source.adapter, {
       reconnect: source.transport.reconnect,
     });
+    if (generation !== this.sessionGeneration) return;
     this.startStatsTimer();
 
     // Audio is enabled by configuration and can be temporarily disabled with enabled: false.
     if (source.audio && source.audio.enabled !== false) {
-      this.audio = new PcmAudioChannel({
+      const audio = new PcmAudioChannel({
         url: source.audio.url,
         sampleRate: source.audio.sampleRate,
         channels: source.audio.channels,
         parsePacket: source.audio.parsePacket,
       });
-      this.audioSyncMaxDriftMs =        source.audio.sync === false ? null : (source.audio.sync?.maxDriftMs ?? 150);
-      this.audio.start().catch((err) => {
+      this.audio = audio;
+      this.audioSyncMaxDriftMs = source.audio.sync === false ? null : (source.audio.sync?.maxDriftMs ?? 150);
+      audio.start().catch((err) => {
+        if (generation !== this.sessionGeneration || this.audio !== audio) return;
+        audio.close();
+        this.audio = null;
         this.bus.emit(
           'error',
           ctError('NETWORK_ERROR', { fatal: false, detail: `audio: ${String(err)}` })
         );
-        this.audio?.close();
-        this.audio = null;
       });
     }
   }
@@ -193,7 +202,7 @@ export class CTPlayer {
   /** Playback mode uses MSE for buffering and seeking. */
   private effectivePolicy(): FallbackPolicy {
     if (this.mode !== 'playback') return this.policy;
-    return { ...this.policy, techChain: ['mse'] };
+    return { ...this.policy, techChain: ['mse'], allowQualityFallback: false };
   }
 
   /** Playback: seek to a buffered position in seconds. */
@@ -267,9 +276,16 @@ export class CTPlayer {
 
   /** Talkback: stream microphone audio over WebSocket as S16LE. */
   async startTalk(url: string, opts?: { sampleRate?: number; chunkMs?: number }): Promise<void> {
+    if (this.destroyed) throw new Error('player destroyed');
     this.stopTalk();
-    this.talker = new AudioTalker();
-    await this.talker.start({ url, ...opts });
+    const talker = new AudioTalker();
+    this.talker = talker;
+    try {
+      await talker.start({ url, ...opts });
+    } catch (err) {
+      if (this.talker === talker) this.talker = null;
+      throw err;
+    }
   }
 
   stopTalk(): void {
@@ -291,6 +307,7 @@ export class CTPlayer {
 
   private stopSession(): void {
     this.sessionGeneration += 1;
+    this.finishStreamChange?.(null);
     if (this.statsTimer !== null) {
       clearInterval(this.statsTimer);
       this.statsTimer = null;
@@ -308,6 +325,7 @@ export class CTPlayer {
     this.parameterSets.clear();
     this.pipelineNeedsParameters = false;
     this.playing = false;
+    this.sourceRef = null;
     this.lastTransportStats = { bytes: 0, messages: 0 };
   }
 
@@ -368,6 +386,11 @@ export class CTPlayer {
         if (this.health) this.health.isOpen = false;
         this.bus.emit('error', ctError('PROTOCOL_PARSE_ERROR', { fatal: true, detail: s.message }));
         this.setState('error', s.message);
+        break;
+      case 'configuration-error':
+        this.stopSession();
+        this.setState('error', s.message);
+        this.bus.emit('error', ctError('CONFIGURE_FAILED', { detail: s.message }));
         break;
       case 'error':
         this.bus.emit('error', ctError('NETWORK_ERROR', { fatal: false, detail: s.message }));
@@ -438,6 +461,7 @@ export class CTPlayer {
   }
 
   private dispatchMachine(input: FsmInput): void {
+    const generation = this.sessionGeneration;
     const out = this.machine.dispatch(input);
     if (out.transition) {
       this.fallbackCount += 1;
@@ -447,6 +471,7 @@ export class CTPlayer {
       this.bus.emit('fallback', ev);
     }
     for (const action of out.actions) {
+      if (generation !== this.sessionGeneration) break;
       this.executeAction(action);
     }
   }
@@ -525,64 +550,62 @@ export class CTPlayer {
    * If no listener responds, the request times out, or the host declines, continue fallback or terminate.
    */
   private async requestStreamSwitch(codec: VideoCodec): Promise<void> {
-    const request: StreamChangeRequest = {
-      codec,
-      reason: 'codec-mismatch',
-      current: { codec: this.codecDetected ?? codec, tech: this.machine.currentTech },
-    };
+    const source = this.sourceRef;
+    const generation = this.sessionGeneration;
+    if (!source) return;
     if (!this.bus.hasHandlers('request-stream')) {
       log.warn('no request-stream handler; treat as declined');
       this.dispatchMachine({ type: 'stream-declined' });
       return;
     }
-    this.pendingResponses = [];
-    this.bus.emit('request-stream', request);
-    const response = await CTPlayer.waitStreamResponse(5000, this.pendingResponses);
-    this.pendingResponses = null;
+    this.finishStreamChange?.(null);
+    const response = await new Promise<StreamChangeResponse | null>((resolve) => {
+      const finish = (result: StreamChangeResponse | null) => {
+        if (this.finishStreamChange !== finish) return;
+        this.finishStreamChange = null;
+        if (result === null) this.streamReplyMayBeStale = true;
+        clearTimeout(timer);
+        resolve(result);
+      };
+      const timer = setTimeout(() => finish(null), 5000);
+      this.finishStreamChange = finish;
+      const previousReply = this.synchronousStreamReply;
+      this.synchronousStreamReply = finish;
+      this.bus.emit('request-stream', {
+        codec,
+        reason: 'codec-mismatch',
+        current: { codec: this.codecDetected ?? codec, tech: this.machine.currentTech },
+        respond: finish,
+      });
+      this.synchronousStreamReply = previousReply;
+    });
+    if (generation !== this.sessionGeneration || this.machine.state !== 'waiting-stream') return;
     if (!response || !response.accepted) {
       this.dispatchMachine({ type: 'stream-declined' });
       return;
     }
-    if (response.url && response.url !== this.sourceRef?.transport.url) {
+    if (response.url && response.url !== source.transport.url) {
       // Reconnect to the replacement URL and wait for the new codec.
-      log.info(`reconnecting to fallback stream url`);
+      log.info('reconnecting to fallback stream url');
       this.codecDetected = null; // Detect the codec again after the host changes the stream.
-      this.transport?.close();
+      this.parameterSets.clear();
+      this.transport?.destroy();
       this.transport = new WsTransport();
       this.transport.onStatus((s) => this.onTransportStatus(s));
       this.transport.onFrame((f) => this.onFrame(f));
-      this.transport.open(response.url, this.sourceRef!.adapter, {
-        reconnect: this.sourceRef!.transport.reconnect,
+      this.transport.open(response.url, source.adapter, {
+        reconnect: source.transport.reconnect,
       });
     }
     // For a codec switch on the same URL, keep the connection and wait for the new stream.
   }
 
-  private static waitStreamResponse(
-    timeoutMs: number,
-    responses: StreamChangeResponse[]
-  ): Promise<StreamChangeResponse | null> {
-    // The host can call respondStreamChange from the synchronous event callback.
-    return new Promise((resolve) => {
-      const started = Date.now();
-      const poll = setInterval(() => {
-        if (responses.length > 0) {
-          clearInterval(poll);
-          resolve(responses[0]);
-        } else if (Date.now() - started > timeoutMs) {
-          clearInterval(poll);
-          resolve(null);
-        }
-      }, 50);
-    });
-  }
-
-  /** Report the result of a request-stream event. */
+  /** Reply to the current request. Async event handlers should use request.respond(). */
   respondStreamChange(response: StreamChangeResponse): void {
-    this.pendingResponses?.push(response);
+    // After a cancelled request, an unscoped async response could belong to the old request.
+    const reply = this.synchronousStreamReply ?? (this.streamReplyMayBeStale ? null : this.finishStreamChange);
+    reply?.(response);
   }
-
-  private pendingResponses: StreamChangeResponse[] | null = null;
 
   private startStatsTimer(): void {
     if (this.statsTimer !== null) clearInterval(this.statsTimer);

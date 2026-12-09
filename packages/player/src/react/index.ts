@@ -53,7 +53,7 @@ export function useCTPlayer(options: UseCTPlayerOptions) {
     const player = playerRef.current;
     if (!player || !source) return;
     let cancelled = false;
-    void player.play(source).catch((err: unknown) => {
+    player.play(source).catch((err: unknown) => {
       if (!cancelled) {
         setError({ code: 'NETWORK_ERROR', fatal: true, detail: String(err) });
       }
