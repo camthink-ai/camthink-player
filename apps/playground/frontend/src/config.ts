@@ -42,4 +42,3 @@ export const adapterOptions: ReadonlyArray<readonly [AdapterChoice, string]> = [
 export const techOptions: ReadonlyArray<readonly [TechChoice, string]> = [['auto', '自动选择'], ['webcodecs', 'WebCodecs'], ['mse', 'MSE'], ['wasm', 'WASM']];
 export const latencyOptions: ReadonlyArray<readonly [LatencyPresetName, string]> = [['raw', '无缓冲'], ['balanced', 'Balanced'], ['ultra', 'Ultra'], ['stable', 'Stable']];
 export const modeOptions: ReadonlyArray<readonly [PlayMode, string]> = [['live', '实时直播'], ['playback', '回放（仅裸流）']];
-

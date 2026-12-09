@@ -125,6 +125,7 @@ export type TransportStatus =
   | { status: 'superseded'; code: number; reason: string }
   | { status: 'retry-exhausted' }
   | { status: 'error'; message: string }
+  | { status: 'configuration-error'; message: string }
   | { status: 'parse-error'; message: string };
 
 export interface ReconnectPolicy {
@@ -224,6 +225,8 @@ export interface StreamChangeRequest {
   codec: VideoCodec;
   reason: 'codec-mismatch' | 'decode-fallback';
   current: { codec: VideoCodec; tech: TechKind | null };
+  /** Reply to this request. Safe to call after awaiting the backend switch. */
+  respond(response: StreamChangeResponse): void;
 }
 
 export interface StreamChangeResponse {

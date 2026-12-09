@@ -20,7 +20,13 @@
 /* eslint-disable no-undef */
 
 // Asset version (keep in sync with KERNEL_VERSION in kernel-client.ts; bump on upgrade to defeat stale caches)
-var ASSET_VER = '1.3.0';
+var ASSET_VER = '1.3.1';
+
+function versionedScript(path) {
+  var url = new URL(path, self.location.href);
+  url.searchParams.set('v', ASSET_VER);
+  return url.href;
+}
 
 /* pthread delegation: the decoder-mt glue re-enters this very file as a pthread pool
  * worker via new Worker(<this script's URL>, {name:'em-pthread'}) — in that case only
@@ -32,7 +38,8 @@ if (self.name === 'em-pthread') {
   self.addEventListener('error', function (ev) {
     console.error('PTHREAD_CRASH', String((ev.error && ev.error.stack) || ev.message || ev));
   });
-  importScripts(new URL('decoder-mt.js?v=' + ASSET_VER, self.location.href).href);
+  var mtGlue = new URL(self.location.href).searchParams.get('mtGlue') || 'decoder-mt.js';
+  importScripts(versionedScript(mtGlue));
 } else {
 (function () {
 
@@ -41,6 +48,7 @@ var frameCallback = null;
 var ready = false;
 var pending = []; // async runtime init: configure/decode commands cached until postRun
 var baseUrl = ''; // recorded on 'load'; the first configure picks the kernel based on thread needs
+var assets = null;
 var kernelKind = ''; // '' = not loaded / 'st' / 'mt'
 var threadsWanted = 0;
 
@@ -62,7 +70,7 @@ function copyPlaneRows(dst, dstOff, srcPtr, w, h, stride) {
 }
 
 // Global output callback: invoked inline by the kernel glue (plane data is only valid during this callback).
-// The two ABIs are distinguished by arity: new kernel = 7 args (plane pointers + strides); old kernel = 3 args (dataPtr, w, h).
+// The planar ABI passes 7 arguments plus an optional PTS; the legacy packed ABI passes 3 (dataPtr, w, h).
 self.kernel_frame_out = function () {
   if (!frameCallback) return;
   var width, height, yLen, uvLen, merged;
@@ -131,6 +139,7 @@ self.onmessage = function (e) {
   switch (msg.cmd) {
     case 'load': {
       baseUrl = msg.baseUrl || '';
+      assets = msg.assets || null;
       frameCallback = function (yuv, width, height, seq, pts) {
         post(
           { ev: 'frame', seq: seq, width: width, height: height, yuv: yuv.buffer, pts90k: pts >= 0 ? pts : undefined },
@@ -177,19 +186,20 @@ function loadKernel(wantsMt) {
   if (wantsMt && !useMt) {
     post({ ev: 'log', line: 'SharedArrayBuffer unavailable; falling back to the single-threaded kernel' });
   }
-  // Take charge of wasm locating: locateFile points to the kernel directory's absolute URL (the glue
-  // streams the load itself; the server must serve .wasm as application/wasm with no-store).
+  var name = useMt ? 'decoder-mt.js' : 'decoder.js';
+  var scriptUrl = assets ? (useMt ? assets.multiScript : assets.singleScript) : baseUrl + name;
+  var wasmUrl = assets && (useMt ? assets.multiWasm : assets.singleWasm);
+  // Bundlers can rename and place the glue and binary independently.
   try {
     self.Module = {
       locateFile: function (p) {
-        return baseUrl + p;
+        return wasmUrl || baseUrl + p;
       },
       printErr: function (t) {
         post({ ev: 'log', line: String(t) });
       },
     };
-    var name = useMt ? 'decoder-mt.js' : 'decoder.js';
-    importScripts(baseUrl + name + '?v=' + ASSET_VER);
+    importScripts(versionedScript(scriptUrl));
     kernelKind = useMt ? 'mt' : 'st';
   } catch (err) {
     post({ ev: 'load-error', message: String((err && err.stack) || err) });
@@ -255,7 +265,7 @@ function handleReady(msg) {
       pendingSeq = msg.seq;
       // Frame header format confirmed by wasm disassembly (Decode scans for the magic inside the buffer, then reads fields by offset):
       //   @0 magic 33 22 11 xx (xx must be non-zero) | @4 strm_type(1=VIDEO)
-      //   @40 payload size | @48 type(1=video) | @52 payload size (the C code memcpy's this field)
+      //   @40 payload size | @48 type(1=video) | @52 payload size (validated by the bundled C decoder)
       //   @56 codetype(0=h264,3=h265) | @60 pts ms | @80 usec (64-bit) | @88 AnnexB payload starts
       var framed = new Uint8Array(88 + size);
       var dv = new DataView(framed.buffer);

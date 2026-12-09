@@ -14,4 +14,4 @@ Run `pnpm install` at the repository root to install dependencies and enable Hus
 - `pnpm lint:fix`: automatically fix problems supported by ESLint.
 - `pnpm lint:check`: check all applicable code and treat warnings as errors.
 
-The rules follow neoruntime's Airbnb and TypeScript configuration. Generated files, dependencies, generated WASM kernel assets, and historical reports are excluded. Existing code has outstanding lint issues; when you modify affected files, staged checks require those files to comply with the rules.
+The rules follow neoruntime's Airbnb and TypeScript configuration. Generated files, dependencies, generated WASM kernel assets, and historical reports are excluded. Staged source files must comply with these rules.

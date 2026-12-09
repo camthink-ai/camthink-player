@@ -87,15 +87,25 @@ registerProcessor('ct-pcm', CTPcmProcessor);
 
 export class PcmAudioChannel {
   private ws: WebSocket | null = null;
+
   private ctx: AudioContext | null = null;
+
   private node: AudioWorkletNode | null = null;
+
   private ring = new PcmRing(48000);
+
   private reconnect = new ReconnectController(DEFAULT_RECONNECT_POLICY);
+
   private timer: ReturnType<typeof setInterval> | null = null;
+
   private closed = false;
+
   private paused = false;
+
   private readonly sampleRate: number;
+
   private readonly prebufferMs: number;
+
   private clockAnchor: { pts90k: number; contextTime: number; receivedAt: number } | null = null;
 
   constructor(private readonly opts: PcmAudioOptions) {
@@ -107,11 +117,16 @@ export class PcmAudioChannel {
   async start(): Promise<void> {
     if (this.closed) return;
     const Ctx = window.AudioContext;
-    this.ctx = new Ctx({ sampleRate: this.sampleRate });
+    const ctx = new Ctx({ sampleRate: this.sampleRate });
+    this.ctx = ctx;
     const blobUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
-    await this.ctx.audioWorklet.addModule(blobUrl);
-    URL.revokeObjectURL(blobUrl);
-    this.node = new AudioWorkletNode(this.ctx, 'ct-pcm', { outputChannelCount: [1] });
+    try {
+      await ctx.audioWorklet.addModule(blobUrl);
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+    if (this.closed) return;
+    this.node = new AudioWorkletNode(ctx, 'ct-pcm', { outputChannelCount: [1] });
     this.node.port.onmessage = (event: MessageEvent) => {
       const msg = event.data;
       if (msg?.ev === 'clock' && Number.isFinite(msg.pts90k) && Number.isFinite(msg.contextTime)) {
@@ -122,8 +137,10 @@ export class PcmAudioChannel {
       cmd: 'config',
       prebufferFrames: Math.round((this.sampleRate * this.prebufferMs) / 1000),
     });
-    this.node.connect(this.ctx.destination);
-    if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => undefined);
+    if (this.paused) this.node.port.postMessage({ cmd: 'pause' });
+    this.node.connect(ctx.destination);
+    if (ctx.state === 'suspended') await ctx.resume().catch(() => undefined);
+    if (this.closed) return;
     this.connect();
     // Main-thread pump: ring buffer → worklet (rate-limited to prevent
     // buildup inside the worklet)
@@ -194,7 +211,7 @@ export class PcmAudioChannel {
   /** Estimate the PTS currently reaching the audio output, in 90 kHz ticks. */
   get playbackPts90k(): number | null {
     const anchor = this.clockAnchor;
-    const ctx = this.ctx;
+    const { ctx } = this;
     if (!anchor || !ctx || ctx.state !== 'running' || performance.now() - anchor.receivedAt > 500) return null;
     const timestamp = ctx.getOutputTimestamp?.();
     const outputTime = timestamp && typeof timestamp.contextTime === 'number' && timestamp.contextTime > 0 && typeof timestamp.performanceTime === 'number'
@@ -228,7 +245,7 @@ export class PcmAudioChannel {
     this.ws = null;
     this.node?.disconnect();
     this.node = null;
-    void this.ctx?.close().catch(() => undefined);
+    this.ctx?.close().catch(() => undefined);
     this.ctx = null;
   }
 }

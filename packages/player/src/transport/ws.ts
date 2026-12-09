@@ -79,6 +79,7 @@ export class WsTransport {
         this.startWorker(url, descriptor, opts);
         return;
       } catch (err) {
+        this.stopWorker();
         log.warn('worker spawn failed, fallback to main thread', err);
       }
     }
@@ -109,6 +110,11 @@ export class WsTransport {
       const msg = e.data;
       if (!msg) return;
       if (msg.ev === 'status') {
+        if (msg.status.status === 'configuration-error') {
+          this.stopWorker();
+          this.emitStatus(msg.status);
+          return;
+        }
         if (msg.status.status === 'open') {
           if (this.workerTimer !== null) clearTimeout(this.workerTimer);
           this.workerTimer = null;
@@ -152,18 +158,20 @@ export class WsTransport {
     resolved: { descriptor: AdapterDescriptorLike } | { factory: () => Promise<SourceAdapter> },
     opts: WsTransportOptions
   ): Promise<void> {
-    let adapter: SourceAdapter | null = null;
-    if ('factory' in resolved) {
-      try {
+    let adapter: SourceAdapter;
+    try {
+      if ('factory' in resolved) {
         adapter = await resolved.factory();
-      } catch (err) {
-        this.emitStatus({ status: 'error', message: `adapter load failed: ${String(err)}` });
-        return;
+      } else {
+        const builtin = createBuiltinAdapter(resolved.descriptor);
+        if (!builtin) throw new Error(`unknown adapter: ${resolved.descriptor.name}`);
+        adapter = builtin;
       }
-    } else {
-      adapter = createBuiltinAdapter({ name: resolved.descriptor.name, options: resolved.descriptor.options });
+    } catch (err) {
+      if (!this.destroyed) this.emitStatus({ status: 'configuration-error', message: `adapter: ${String(err)}` });
+      return;
     }
-    if (!adapter || this.destroyed) return;
+    if (this.destroyed) return;
     const driver = new WsDriver(
       adapter,
       {

@@ -48,22 +48,33 @@ export interface MediaClockOptions {
 
 export class MediaClock {
   private detectedFps: number;
+
   private readonly now: () => number;
 
   private lastPts: number | undefined;
+
   private firstPts: number | undefined;
+
   private nextDts = 0;
+
   private validPtsDiffs = 0;
+
   private ptsTrusted = false;
+
   /** Last frame rate measured from consecutively consistent PTS deltas (deltas of a stream delivered in decode order are noise, see the gating below) */
   private lastMeasuredFps: number | null = null;
+
   private fpsStreak = 0;
+
   private fpsFromPts = false;
+
   private ptsBacktracks = 0;
 
   // Arrival-pace frame-rate estimation (EWMA)
   private ewmaFps: number | null = null;
+
   private lastArrivalMs: number | null = null;
+
   private arrivals: number[] = [];
 
   constructor(opts: MediaClockOptions = {}) {
@@ -108,7 +119,7 @@ export class MediaClock {
     }
     this.lastArrivalMs = nowMs;
     const arrivalSpan = nowMs - this.arrivals[0];
-    const windowFps = arrivalSpan >= 500 ? (this.arrivals.length - 1) * 1000 / arrivalSpan : null;
+    const windowFps = arrivalSpan >= 500 ? ((this.arrivals.length - 1) * 1000) / arrivalSpan : null;
 
     // -- PTS trust decision and frame-rate source selection --
     if (pts90k !== undefined) {
@@ -132,8 +143,7 @@ export class MediaClock {
             // (observed bouncing between 10/8fps) -- only consecutively consistent deltas
             // hand the frame rate over to PTS; otherwise it is always supplied by the
             // arrival-pace EWMA.
-            this.fpsStreak =
-              this.lastMeasuredFps !== null && Math.abs(measured - this.lastMeasuredFps) <= 1
+            this.fpsStreak =              this.lastMeasuredFps !== null && Math.abs(measured - this.lastMeasuredFps) <= 1
                 ? this.fpsStreak + 1
                 : 1;
             this.lastMeasuredFps = measured;

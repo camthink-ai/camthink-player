@@ -33,10 +33,15 @@ void main() {
 
 export class WebGLYuvRenderer {
   private gl: WebGLRenderingContext | null = null;
+
   private program: WebGLProgram | null = null;
+
   private textures: WebGLTexture[] = [];
+
   private frameWidth = 0;
+
   private frameHeight = 0;
+
   private readonly objectFit: 'contain' | 'cover';
 
   constructor(canvas: HTMLCanvasElement, objectFit: 'contain' | 'cover' = 'contain') {
@@ -114,7 +119,7 @@ export class WebGLYuvRenderer {
 
   /** yuv is a contiguous [Y | U | V] buffer (stride = width). */
   draw(yuv: Uint8Array, width: number, height: number): void {
-    const gl = this.gl;
+    const { gl } = this;
     if (!gl) return;
     if (width !== this.frameWidth || height !== this.frameHeight) {
       this.frameWidth = width;
@@ -154,8 +159,7 @@ export class WebGLYuvRenderer {
       canvas.width = targetW;
       canvas.height = targetH;
     }
-    const scale =
-      this.objectFit === 'cover'
+    const scale =      this.objectFit === 'cover'
         ? Math.max(canvas.width / width, canvas.height / height)
         : Math.min(canvas.width / width, canvas.height / height);
     const drawW = width * scale;
@@ -172,7 +176,7 @@ export class WebGLYuvRenderer {
   }
 
   destroy(): void {
-    const gl = this.gl;
+    const { gl } = this;
     if (!gl) return;
     for (const tex of this.textures) gl.deleteTexture(tex);
     if (this.program) gl.deleteProgram(this.program);

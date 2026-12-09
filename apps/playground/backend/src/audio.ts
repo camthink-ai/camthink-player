@@ -23,10 +23,9 @@ export function handleAudioConnection(ws: WebSocket, pathname: string): boolean 
   }
   if (pathname === '/audio/talk') {
     let bytes = 0;
-    const byteLength = (d: RawData): number => Buffer.isBuffer(d) ? d.length : d instanceof ArrayBuffer ? d.byteLength : d.reduce((s, b) => s + b.length, 0);
+    const byteLength = (d: RawData): number => (Buffer.isBuffer(d) ? d.length : d instanceof ArrayBuffer ? d.byteLength : d.reduce((s, b) => s + b.length, 0));
     ws.on('message', (d: RawData, b: boolean) => { if (b) bytes += byteLength(d); });
-    ws.on('close', () => console.log('[testbed] talk ended, uplink bytes=' + bytes));
-    ws.on('ping', () => {});
+    ws.on('close', () => console.log(`[testbed] talk ended, uplink bytes=${bytes}`));
     return true;
   }
   return false;

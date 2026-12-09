@@ -91,7 +91,7 @@ await player.play({
 
 ## 资源部署
 
-构建后的 `packages/player/dist/` 包含 `ws-worker.js` 和 `wasm-kernel/`。部署时需保留 Worker 与播放器模块的相对路径。`kernelBaseUrl` 只改变解码器资源目录，不改变 `kernel-worker.js` 的加载路径。
+构建后的 `packages/player/dist/` 包含 `ws-worker.js` 和 `wasm-kernel/`。直接加载 SDK 时需部署完整目录。Vite 默认会将 Worker、解码脚本和 WASM 文件打包到应用产物中。若要独立托管解码资源，可设置 `kernelBaseUrl`，并将完整的 `wasm-kernel/` 目录发布到对应地址。SDK 通过模块的相对路径定位 Worker。
 
 例如，使用 Vite 的应用可以将内核资源复制到应用的 `public` 目录，并指定资源地址（在仓库根目录执行）：
 

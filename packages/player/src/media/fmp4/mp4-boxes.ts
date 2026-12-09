@@ -223,7 +223,9 @@ export function createMediaSegmentBoxes(
 /** Common state machine for the fragment muxers (seq/duration/baseDecodeTime/timestamp policy). */
 export abstract class FragmentMuxerBase {
   protected seq = 0;
+
   protected duration = 3000; // 90kHz, 30fps default
+
   private baseDecodeTime = 0;
 
   setFrameRate(fps: number): void {

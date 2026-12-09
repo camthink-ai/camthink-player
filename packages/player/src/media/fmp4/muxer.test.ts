@@ -72,11 +72,8 @@ function craftHevcSps(): Uint8Array {
 
 function indexOfSeq(data: Uint8Array, seq: number[] | string): number {
   const needle = typeof seq === 'string' ? [...seq].map((c) => c.charCodeAt(0)) : seq;
-  outer: for (let i = 0; i + needle.length <= data.length; i++) {
-    for (let j = 0; j < needle.length; j++) {
-      if (data[i + j] !== needle[j]) continue outer;
-    }
-    return i;
+  for (let i = 0; i + needle.length <= data.length; i++) {
+    if (needle.every((byte, j) => data[i + j] === byte)) return i;
   }
   return -1;
 }

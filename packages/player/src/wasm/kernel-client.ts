@@ -8,7 +8,7 @@ import { createLogger } from '../shared/log';
 const log = createLogger('wasm');
 
 /** Asset version (keep in sync with ASSET_VER in kernel-worker.js; upgrading busts the cache) */
-const KERNEL_VERSION = '1.3.0';
+const KERNEL_VERSION = '1.3.1';
 
 export type KernelEvent =
   | { ev: 'loaded' }
@@ -47,16 +47,26 @@ function autoThreads(): number {
 
 export class WasmKernelClient {
   private worker: Worker | null = null;
+
   /** Number of dispatched but unfinished decode requests (basis for backpressure drops) */
   private outstanding = 0;
+
   private sentAt = new Map<number, number>();
+
   private completed = 0;
+
   private decodeTotalMs = 0;
+
   private roundTripTotalMs = 0;
+
   private readonly recentDecodeMs: number[] = [];
+
   private actualThreads: number | null = null;
+
   private peakOutstanding = 0;
+
   private loadFailed = false;
+
   /** Thread count requested by the most recent configure (0 = single-threaded) */
   private threads = 0;
 
@@ -77,11 +87,15 @@ export class WasmKernelClient {
 
   get timings() {
     const sorted = [...this.recentDecodeMs].sort((a, b) => a - b);
-    return { completed: this.completed, decodeMs: this.completed ? this.decodeTotalMs / this.completed : null,
-      roundTripMs: this.completed ? this.roundTripTotalMs / this.completed : null, peakQueue: this.peakOutstanding,
+    return {
+      completed: this.completed,
+      decodeMs: this.completed ? this.decodeTotalMs / this.completed : null,
+      roundTripMs: this.completed ? this.roundTripTotalMs / this.completed : null,
+      peakQueue: this.peakOutstanding,
       recentDecodeMs: sorted.length ? sorted.reduce((sum, value) => sum + value, 0) / sorted.length : null,
       recentDecodeP95Ms: sorted.length ? sorted[Math.ceil(sorted.length * 0.95) - 1] : null,
-      threads: this.actualThreads };
+      threads: this.actualThreads,
+    };
   }
 
   private ensureWorker(): Worker | null {
@@ -91,6 +105,15 @@ export class WasmKernelClient {
       // the asset version (cache busting) is attached as a query parameter at runtime instead.
       const workerUrl = new URL('./wasm-kernel/kernel-worker.js', import.meta.url);
       workerUrl.searchParams.set('v', KERNEL_VERSION);
+      const assetBase = this.opts.baseUrl === undefined ? null : new URL(this.opts.baseUrl, workerUrl);
+      const assets = {
+        singleScript: (assetBase ? new URL('decoder.js', assetBase) : new URL('./wasm-kernel/decoder.js', import.meta.url)).href,
+        singleWasm: (assetBase ? new URL('decoder.wasm', assetBase) : new URL('./wasm-kernel/decoder.wasm', import.meta.url)).href,
+        multiScript: (assetBase ? new URL('decoder-mt.js', assetBase) : new URL('./wasm-kernel/decoder-mt.js', import.meta.url)).href,
+        multiWasm: (assetBase ? new URL('decoder-mt.wasm', assetBase) : new URL('./wasm-kernel/decoder-mt.wasm', import.meta.url)).href,
+      };
+      // Emscripten starts its pthreads with the same worker URL, without the load message.
+      workerUrl.searchParams.set('mtGlue', assets.multiScript);
       const worker = new Worker(workerUrl);
       worker.onmessage = (e: MessageEvent<KernelEvent>) => {
         const msg = e.data;
@@ -117,10 +140,7 @@ export class WasmKernelClient {
         this.onEvent({ ev: 'load-error', message: `${e.message || 'worker error'}${where}` });
       };
       this.worker = worker;
-      const base =
-        this.opts.baseUrl ??
-        new URL('./wasm-kernel/', import.meta.url).href;
-      worker.postMessage({ cmd: 'load', baseUrl: base });
+      worker.postMessage({ cmd: 'load', assets });
       return worker;
     } catch (err) {
       log.error('kernel worker spawn failed', err);
@@ -143,7 +163,7 @@ export class WasmKernelClient {
 
   /** data must be a canonical Annex B access unit (it gets transferred; the caller must not reuse it). */
   decode(data: Uint8Array, seq: number, pts90k?: number): void {
-    const worker = this.worker;
+    const { worker } = this;
     if (!worker) return;
     this.outstanding += 1;
     this.sentAt.set(seq, performance.now());
@@ -164,13 +184,11 @@ export class WasmKernelClient {
     if (!this.worker) return;
     this.worker.postMessage({ cmd: 'destroy' });
     // give the kernel a moment to release its context before terminating
-    const worker = this.worker;
+    const { worker } = this;
     this.worker = null;
-    setTimeout(() => {
-      worker.onmessage = null;
-      worker.onerror = null;
-      worker.terminate();
-    }, 250);
+    worker.onmessage = null;
+    worker.onerror = null;
+    setTimeout(() => worker.terminate(), 250);
     this.outstanding = 0;
     this.sentAt.clear();
   }

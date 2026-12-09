@@ -17,14 +17,22 @@ export interface RenderTargetOptions {
 
 export class RenderTargetManager {
   private container: HTMLElement | null = null;
+
   private video: HTMLVideoElement | null = null;
+
   private canvas: HTMLCanvasElement | null = null;
+
   private canvasContext: '2d' | 'webgl' | null = null;
+
   private activeSurface: SurfaceKind | null = null;
+
   private readonly objectFit: 'contain' | 'cover';
+
   /** Track elements we created so they can be removed on destroy */
   private ownedElements: HTMLElement[] = [];
+
   private externalVideo: HTMLVideoElement | null = null;
+
   private classObserver: MutationObserver | null = null;
 
   constructor(options: RenderTargetOptions = {}) {
@@ -32,10 +40,7 @@ export class RenderTargetManager {
   }
 
   attach(target: HTMLElement | string): this {
-    const el =
-      typeof target === 'string'
-        ? document.querySelector<HTMLElement>(target)
-        : target;
+    const el = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : target;
     if (!el) {
       throw new Error(`[player] attach target not found: ${String(target)}`);
     }
@@ -59,13 +64,11 @@ export class RenderTargetManager {
     video.autoplay = true;
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
-    if (!this.externalVideo) video.style.cssText =
-      'position:absolute;inset:0;width:100%;height:100%;display:none;background:#000;object-fit:' +
-      this.objectFit +
-      ';';
+    if (!this.externalVideo) {
+      video.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:none;background:#000;object-fit:${this.objectFit};`;
+    }
     const canvas = document.createElement('canvas');
-    canvas.style.cssText =
-      'position:absolute;inset:0;width:100%;height:100%;display:none;background:#000;';
+    canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:none;background:#000;';
     if (this.externalVideo) {
       canvas.width = 0;
       canvas.height = 0;
@@ -94,7 +97,7 @@ export class RenderTargetManager {
       replacement.className = this.canvas.className;
       if (this.externalVideo) replacement.setAttribute('data-player-canvas', '');
       this.canvas.replaceWith(replacement);
-      this.ownedElements = this.ownedElements.map((element) => element === this.canvas ? replacement : element);
+      this.ownedElements = this.ownedElements.map((element) => (element === this.canvas ? replacement : element));
       this.canvas = replacement;
     }
     if (context) this.canvasContext = context;
@@ -118,7 +121,7 @@ export class RenderTargetManager {
         this.canvas!.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
       });
     }
-    const video = this.video;
+    const { video } = this;
     if (!video || video.videoWidth === 0) {
       throw new Error('no rendered frame available');
     }

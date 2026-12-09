@@ -5,20 +5,27 @@ import { PassThrough } from 'node:stream';
 
 class FakeProcess extends EventEmitter {
   stdout = new PassThrough();
+
   stderr = new PassThrough();
+
   killed = false;
+
   kill() { this.killed = true; this.emit('close', 0); return true; }
 }
 class FakeSocket extends EventEmitter {
   readyState = 1;
+
   bufferedAmount = 0;
+
   frames: Buffer[] = [];
+
   send(data: Buffer) { this.frames.push(data); }
+
   close() { this.readyState = 3; this.emit('close'); }
 }
 
 test('camera clients share an encoder and reconnect without reopening the device', async t => {
-  const platform = process.platform;
+  const { platform } = process;
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   t.after(() => Object.defineProperty(process, 'platform', { value: platform, configurable: true }));
   const children: FakeProcess[] = [];
@@ -37,7 +44,7 @@ test('camera clients share an encoder and reconnect without reopening the device
   startLiveStream(second as never, params, '.');
   assert.equal(children.length, 1);
   // AUD + SPS + IDR, followed by the next AUD to flush the first access unit.
-  const keyframe = Buffer.from([0,0,0,1,9,0xf0, 0,0,0,1,0x67,1, 0,0,0,1,0x65,1, 0,0,0,1,9,0xf0, 0,0,0,1,0x41,1]);
+  const keyframe = Buffer.from([0, 0, 0, 1, 9, 0xf0, 0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x65, 1, 0, 0, 0, 1, 9, 0xf0, 0, 0, 0, 1, 0x41, 1]);
   children[0].stdout.write(keyframe);
   assert.equal(first.frames.length, 1);
   assert.equal(second.frames.length, 1);
@@ -47,6 +54,6 @@ test('camera clients share an encoder and reconnect without reopening the device
   assert.equal(children.length, 1);
   assert.equal(children[0].killed, false);
   reconnect.close();
-  await new Promise(resolve => setTimeout(resolve, 1100));
+  await new Promise(resolve => { setTimeout(resolve, 1100); });
   assert.equal(children[0].killed, true);
 });

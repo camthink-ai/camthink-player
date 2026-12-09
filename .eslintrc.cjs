@@ -91,6 +91,15 @@ module.exports = {
   },
   overrides: [
     {
+      files: ['*.ts', '*.tsx'],
+      rules: {
+        'no-useless-constructor': 'off',
+        '@typescript-eslint/no-useless-constructor': 'error',
+        'no-empty-function': 'off',
+        '@typescript-eslint/no-empty-function': 'error',
+      },
+    },
+    {
       files: ['vite.config.ts', 'vitest.config.ts', 'vitePlugins/**/*.ts'],
       parserOptions: {
         project: null,

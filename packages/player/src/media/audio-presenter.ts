@@ -1,9 +1,13 @@
 /** Schedule decoded frames against an audio clock on a shared 90 kHz timeline. */
 export class AudioPresenter<T> {
   private queue: { item: T; pts: number; queuedAt: number }[] = [];
+
   private timer: ReturnType<typeof setTimeout> | null = null;
+
   private lastDrift: number | null = null;
+
   private dropped = 0;
+
   private status: 'waiting' | 'active' | 'unavailable' = 'waiting';
 
   constructor(private readonly opts: {
@@ -34,6 +38,7 @@ export class AudioPresenter<T> {
   }
 
   private now(): number { return this.opts.now?.() ?? performance.now(); }
+
   private dropFirst(): void { const entry = this.queue.shift(); if (entry) { this.dropped++; this.opts.discard(entry.item); } }
 
   private tick(): void {

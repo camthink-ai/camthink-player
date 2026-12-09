@@ -90,7 +90,7 @@ The example assumes one complete AVCC access unit per video message and a PTS at
 
 ## Deployment assets
 
-The build produces `ws-worker.js` and `wasm-kernel/` in `packages/player/dist/`. Preserve the Workers' paths relative to the player module. `kernelBaseUrl` changes the decoder asset directory, not the `kernel-worker.js` URL.
+The build produces `ws-worker.js` and `wasm-kernel/` in `packages/player/dist/`. Serve the complete directory when loading the SDK directly. Vite includes the Workers, decoder scripts, and WASM binaries in the app build by default. To host the decoder scripts and binaries separately, set `kernelBaseUrl` and publish the complete `wasm-kernel/` directory at that URL. The SDK resolves the Worker relative to its module.
 
 For example, in a Vite application, run `pnpm build` at the workspace root, copy the complete `packages/player/dist/wasm-kernel` directory to the app's `public/wasm-kernel`, and configure:
 

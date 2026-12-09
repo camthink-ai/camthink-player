@@ -13,7 +13,7 @@
 | `snapshot()` | 返回当前画面的 `Promise<Blob>`；先绑定容器。 |
 | `getStats()` | 读取当前统计快照。 |
 | `on(event, handler)` | 订阅事件，返回取消订阅函数。 |
-| `respondStreamChange(response)` | 对 `request-stream` 事件回复 `{ accepted, url? }`。 |
+| `respondStreamChange(response)` | 同步回复当前 `request-stream` 事件，参数为 `{ accepted, url? }`。异步处理使用事件提供的 `respond` 回调。 |
 | `seek(seconds)` / `setSpeed(rate)` | 仅用于回放；倍速范围 0.25–4。 |
 | `getTimeline()` | 返回 `{ durationMs, positionMs, ranges }`；`durationMs`、`positionMs` 为毫秒，`ranges` 区间为秒。 |
 | `startTalk(url, options?)` / `stopTalk()` | 启动或停止麦克风 PCM 上行；选项为 `sampleRate` 和 `chunkMs`。 |
@@ -27,7 +27,7 @@
 | `stats` | 每秒一次的 `CTStats`。 |
 | `fallback` | `{ from, to, level, reason }`，记录技术、码流或质量降级。 |
 | `error` | `{ code, fatal, tech?, detail?, recovery? }`；`fatal: false` 表示错误已交由恢复流程处理。 |
-| `request-stream` | 请求宿主切换码流，包含目标 `codec`、`reason` 和 `current`。 |
+| `request-stream` | 请求宿主切换码流，包含目标 `codec`、`reason`、`current` 和绑定到本次请求的 `respond(response)` 回调。 |
 
 `CTStats` 包括 `state`、`tech`、`codec`、`fps`、`renderedFps`、`pps`、`bitrateKBps`、`bytes`、`latencyMs`、`bufferedMs`、`droppedFrames`、`fallbacks` 和 `reconnects`；管道存在时提供 `pipelineFramesIn`，WASM 可能额外提供 `wasmDrops`。`pipelineFramesIn` 和 `droppedFrames` 是当前管道的累计计数，管道重建时重置，不包含传输途中丢失的帧。`latencyMs` 是 MSE 缓冲末尾与播放位置的差，不是端到端延迟；非 MSE 为 `null`。`renderedFps` 在 MSE 管道为 `null`。
 
@@ -44,9 +44,9 @@ player.on('request-stream', async (request) => {
   try {
     // 应用自行通知服务端切换，并取得新地址。
     const url = await switchStreamOnServer(request.codec);
-    player.respondStreamChange({ accepted: true, url });
+    request.respond({ accepted: true, url });
   } catch {
-    player.respondStreamChange({ accepted: false });
+    request.respond({ accepted: false });
   }
 });
 ```

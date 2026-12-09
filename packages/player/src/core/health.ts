@@ -24,16 +24,27 @@ const ERROR_BURST_THRESHOLD = 3;
 
 export class HealthMonitor {
   private readonly stallMs: number;
+
   private readonly now: () => number;
+
   private readonly isHidden: () => boolean;
+
   private readonly onStall?: () => void;
+
   private readonly onErrorBurst?: () => void;
+
   private readonly tickMs: number;
+
   private timer: ReturnType<typeof setInterval> | null = null;
+
   private lastFrameAt: number | null = null;
+
   private stalled = false;
+
   private errorTimestamps: number[] = [];
+
   private burstFired = false;
+
   /** Injected by the Player: whether the transport is currently online (retries not exhausted) */
   isOpen = false;
 

@@ -21,6 +21,8 @@ player.destroy();
 
 Provide a container with `id="player"`. The adapter defaults to `auto`; select `annexb` or `avcc` explicitly when the format is known. Device-specific protocols can use a custom adapter factory. React and Vue integrations are available via `@camthink/player/react` and `@camthink/player/vue`.
 
+Vite includes the Workers and decoder assets in production builds. When serving the SDK directly, publish the complete `dist` directory with its directory structure. Serve `.wasm` files as `application/wasm`. See the [asset deployment guide](../../apps/docs/content/en/configuration.md#asset-deployment) to host the decoder assets separately.
+
 ## Versioning
 
 The library version is defined by `version` in this directory's `package.json` and is available at runtime:

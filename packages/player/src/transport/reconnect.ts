@@ -25,7 +25,9 @@ export type ReconnectDecision =
 
 export class ReconnectController {
   private attemptCount = 0;
+
   private firstRetryAt: number | null = null;
+
   private manual = false;
 
   constructor(
@@ -52,8 +54,8 @@ export class ReconnectController {
   onClose(code: number, reason: string): ReconnectDecision {
     if (this.manual) return { action: 'report' };
     if (
-      this.policy.supersededCodes.includes(code) ||
-      (reason !== '' && this.policy.supersededReasons.includes(reason))
+      this.policy.supersededCodes.includes(code)
+      || (reason !== '' && this.policy.supersededReasons.includes(reason))
     ) {
       return { action: 'superseded' };
     }

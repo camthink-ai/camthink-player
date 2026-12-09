@@ -11,7 +11,7 @@
 | `snapshot()` | Return a `Promise<Blob>` of the current frame; attach first. |
 | `getStats()` | Return a statistics snapshot. |
 | `on(event, handler)` | Subscribe and return an unsubscribe function. |
-| `respondStreamChange(response)` | Reply to `request-stream` with `{ accepted, url? }`. |
+| `respondStreamChange(response)` | Reply to the current `request-stream` synchronously with `{ accepted, url? }`. Async handlers use the event's `respond` callback. |
 | `seek(seconds)` / `setSpeed(rate)` | Playback mode only; speed range 0.25–4. |
 | `getTimeline()` | Return `{ durationMs, positionMs, ranges }`; duration and position are milliseconds, range endpoints are seconds. |
 | `startTalk(url, options?)` / `stopTalk()` | Start or stop microphone PCM uplink; options include `sampleRate` and `chunkMs`. |
@@ -25,7 +25,7 @@
 | `stats` | `CTStats`, emitted once per second. |
 | `fallback` | `{ from, to, level, reason }`, describing a technology, stream, or quality fallback. |
 | `error` | `{ code, fatal, tech?, detail?, recovery? }`; `fatal: false` means recovery is being handled. |
-| `request-stream` | Host stream-switch request with target `codec`, `reason`, and `current`. |
+| `request-stream` | Host stream-switch request with target `codec`, `reason`, `current`, and a request-scoped `respond(response)` callback. |
 
 `CTStats` includes `state`, `tech`, `codec`, `fps`, `renderedFps`, `pps`, `bitrateKBps`, `bytes`, `latencyMs`, `bufferedMs`, `droppedFrames`, `fallbacks`, and `reconnects`; `pipelineFramesIn` is available while a pipeline exists, and WASM may also include `wasmDrops`. `pipelineFramesIn` and `droppedFrames` are current-pipeline counts that reset when the pipeline is rebuilt; they exclude frames lost in transit. `latencyMs` measures MSE buffer end minus playback position, not end-to-end latency, and is `null` outside MSE. `renderedFps` is `null` for MSE.
 
@@ -42,9 +42,9 @@ player.on('request-stream', async (request) => {
   try {
     // Implement this function in the host application.
     const url = await switchStreamOnServer(request.codec);
-    player.respondStreamChange({ accepted: true, url });
+    request.respond({ accepted: true, url });
   } catch {
-    player.respondStreamChange({ accepted: false });
+    request.respond({ accepted: false });
   }
 });
 ```

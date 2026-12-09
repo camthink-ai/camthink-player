@@ -71,7 +71,7 @@ export function startLiveStream(ws: WebSocket, params: URLSearchParams, dumps: s
     let tick = 0;
     // A new subscriber must start at an IDR, which contains repeated codec headers.
     let waitingForKeyframe = source === 'camera';
-    let unsubscribe = () => {};
+    let unsubscribe: () => void = () => undefined;
     const disconnectTimer = disconnectAfter ? setTimeout(() => { if (ws.readyState === 1) ws.close(1011, 'injected disconnect'); }, disconnectAfter * 1000) : null;
     const sendAu = (au: Buffer) => {
       if (ws.readyState !== 1) return;

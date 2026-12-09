@@ -21,10 +21,10 @@ function rbspFromNalUnit(nalWithHeader: Uint8Array): Uint8Array {
   let i = 2;
   while (i < nalWithHeader.length) {
     if (
-      i + 2 < nalWithHeader.length &&
-      nalWithHeader[i] === 0 &&
-      nalWithHeader[i + 1] === 0 &&
-      nalWithHeader[i + 2] === 3
+      i + 2 < nalWithHeader.length
+      && nalWithHeader[i] === 0
+      && nalWithHeader[i + 1] === 0
+      && nalWithHeader[i + 2] === 3
     ) {
       out.push(0, 0);
       i += 3;
@@ -189,8 +189,7 @@ function buildHvcc(vps: Uint8Array, sps: Uint8Array, pps: Uint8Array, ptl: HevcP
   const buf = new Uint8Array(bodySize);
   let o = 0;
   buf[o++] = 1; // configurationVersion
-  buf[o++] =
-    (ptl.generalProfileSpace << 6) | (ptl.generalTierFlag << 5) | ptl.generalProfileIdc;
+  buf[o++] =    (ptl.generalProfileSpace << 6) | (ptl.generalTierFlag << 5) | ptl.generalProfileIdc;
   writeU32BE(buf, o, ptl.generalProfileCompatibilityFlags);
   o += 4;
   buf.set(ptl.generalConstraintIndicatorFlags, o);

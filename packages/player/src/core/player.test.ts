@@ -8,6 +8,10 @@ import { FallbackMachine } from './fallback';
 import { WebCodecsPipeline } from '../pipeline/webcodecs-pipeline';
 import { MsePipeline } from '../pipeline/mse-pipeline';
 import { resolveLatencyParams } from './presets';
+import { PcmAudioChannel } from '../audio/pcm-channel';
+import { RenderTargetManager } from '../render/render-target';
+import { WsTransport } from '../transport/ws';
+import type { CTSource, StreamChangeRequest } from '../shared/types';
 
 const capability: CapabilityProfile = {
   webcodecs: true,
@@ -21,6 +25,131 @@ wasmSimd: true,
   wasmThreads: false,
   platform: { iosWebkit: false, safari: false, firefox: false, android: false, mobile: false },
 };
+
+describe('playback sessions', () => {
+  function createAttachedPlayer() {
+    vi.spyOn(RenderTargetManager.prototype, 'attach').mockReturnThis();
+    return new CTPlayer({ fallback: { techChain: ['mse'], allowQualityFallback: true } })
+      .attach({} as HTMLElement);
+  }
+
+  function source(url: string): CTSource {
+    return { transport: { type: 'ws', url } };
+  }
+
+  function startMseStream(player: CTPlayer, codec: EncodedFrame['codec']) {
+    const internal = player as unknown as {
+      capability: CapabilityProfile;
+      onFrame(frame: EncodedFrame): void;
+      dispatchMachine(input: { type: 'fatal'; code: 'DECODE_ERROR' }): void;
+    };
+    internal.capability = capability;
+    internal.onFrame({ codec, data: new Uint8Array(), nalus: [], keyframe: false, seq: 1 });
+    internal.dispatchMachine({ type: 'fatal', code: 'DECODE_ERROR' });
+  }
+
+  it('isolates an old switch response from a new playback session', async () => {
+    const player = createAttachedPlayer();
+    const open = vi.spyOn(WsTransport.prototype, 'open').mockImplementation(() => undefined);
+    const requests: StreamChangeRequest[] = [];
+    vi.spyOn(MsePipeline.prototype, 'init').mockImplementation(() => undefined);
+    player.on('request-stream', request => { requests.push(request); });
+    try {
+      await player.play(source('ws://old.invalid'));
+      startMseStream(player, 'h265');
+      requests[0].respond({ accepted: true, url: 'ws://old-fallback.invalid' });
+      await player.play(source('ws://new.invalid'));
+      startMseStream(player, 'h265');
+      requests[0].respond({ accepted: true, url: 'ws://late.invalid' });
+      requests[1].respond({ accepted: true, url: 'ws://new-fallback.invalid' });
+      await Promise.resolve();
+      expect(open.mock.calls.map(([url]) => url)).toEqual([
+        'ws://old.invalid', 'ws://new.invalid', 'ws://new-fallback.invalid',
+      ]);
+    } finally {
+      player.destroy();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('ignores an accepted switch response after destroy', async () => {
+    const player = createAttachedPlayer();
+    const open = vi.spyOn(WsTransport.prototype, 'open').mockImplementation(() => undefined);
+    vi.spyOn(MsePipeline.prototype, 'init').mockImplementation(() => undefined);
+    player.on('request-stream', () => player.respondStreamChange({ accepted: true, url: 'ws://fallback.invalid' }));
+    try {
+      await player.play(source('ws://old.invalid'));
+      startMseStream(player, 'h265');
+      player.destroy();
+      await Promise.resolve();
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      player.destroy();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('ignores an unscoped late reply while a new session is waiting for its own reply', async () => {
+    const player = createAttachedPlayer();
+    const open = vi.spyOn(WsTransport.prototype, 'open').mockImplementation(() => undefined);
+    const requests: StreamChangeRequest[] = [];
+    vi.spyOn(MsePipeline.prototype, 'init').mockImplementation(() => undefined);
+    player.on('request-stream', request => { requests.push(request); });
+    try {
+      await player.play(source('ws://old.invalid'));
+      startMseStream(player, 'h265');
+      await player.play(source('ws://new.invalid'));
+      startMseStream(player, 'h265');
+
+      player.respondStreamChange({ accepted: true, url: 'ws://old-fallback.invalid' });
+      requests[1].respond({ accepted: true, url: 'ws://new-fallback.invalid' });
+      await Promise.resolve();
+      expect(open.mock.calls.map(([url]) => url)).toEqual([
+        'ws://old.invalid', 'ws://new.invalid', 'ws://new-fallback.invalid',
+      ]);
+    } finally {
+      player.destroy();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('keeps a playback session on MSE after a fatal decoder error', async () => {
+    const player = createAttachedPlayer();
+    vi.spyOn(WsTransport.prototype, 'open').mockImplementation(() => undefined);
+    vi.spyOn(MsePipeline.prototype, 'init').mockImplementation(() => undefined);
+    try {
+      await player.play({ ...source('ws://video.invalid'), mode: 'playback' });
+      startMseStream(player, 'h264');
+      expect(player.getStats()).toMatchObject({ state: 'error', tech: 'mse' });
+    } finally {
+      player.destroy();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('keeps the current audio channel when old initialization fails', async () => {
+    let rejectStart!: (reason: Error) => void;
+    const firstStart = new Promise<void>((_resolve, reject) => { rejectStart = reject; });
+    const player = createAttachedPlayer();
+    vi.spyOn(WsTransport.prototype, 'open').mockImplementation(() => undefined);
+    vi.spyOn(PcmAudioChannel.prototype, 'start').mockReturnValueOnce(firstStart).mockResolvedValueOnce();
+    const close = vi.spyOn(PcmAudioChannel.prototype, 'close');
+    const onError = vi.fn();
+    player.on('error', onError);
+    const videoWithAudio = { ...source('ws://video.invalid'), audio: { url: 'ws://audio.invalid' } };
+    try {
+      await player.play(videoWithAudio);
+      await player.play(videoWithAudio);
+      rejectStart(new Error('old audio failed'));
+      await Promise.resolve();
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      player.destroy();
+      vi.restoreAllMocks();
+    }
+  });
+});
 
 it('reports a startup stall and repeatedly monitors a stalled pipeline until fallback is exhausted', () => {
   vi.useFakeTimers();
@@ -58,13 +187,13 @@ describe('initial stream frame', () => {
     internal.capability = capability;
     internal.render = {};
     internal.latency = resolveLatencyParams('balanced');
-    const wcInit = vi.spyOn(WebCodecsPipeline.prototype, 'init').mockImplementation(() => {});
-    const wcSubmit = vi.spyOn(WebCodecsPipeline.prototype, 'submit').mockImplementation(() => {});
-    const mseInit = vi.spyOn(MsePipeline.prototype, 'init').mockImplementation(() => {});
-    const mseSubmit = vi.spyOn(MsePipeline.prototype, 'submit').mockImplementation(() => {});
+    const wcInit = vi.spyOn(WebCodecsPipeline.prototype, 'init').mockImplementation(() => undefined);
+    const wcSubmit = vi.spyOn(WebCodecsPipeline.prototype, 'submit').mockImplementation(() => undefined);
+    const mseInit = vi.spyOn(MsePipeline.prototype, 'init').mockImplementation(() => undefined);
+    const mseSubmit = vi.spyOn(MsePipeline.prototype, 'submit').mockImplementation(() => undefined);
     try {
-      const parameters: EncodedFrame = { codec: 'h264', data: new Uint8Array([0,0,0,1,0x67,0x42,0,0x1e, 0,0,0,1,0x68,0x80]), nalus: [{offset:0,size:8,type:7},{offset:8,size:6,type:8}], keyframe:false, seq:0 };
-      const keyframe: EncodedFrame = { codec: 'h264', data: new Uint8Array([0,0,0,1,0x65,0x80]), nalus: [{offset:0,size:6,type:5}], keyframe:true, seq:1 };
+      const parameters: EncodedFrame = { codec: 'h264', data: new Uint8Array([0, 0, 0, 1, 0x67, 0x42, 0, 0x1e, 0, 0, 0, 1, 0x68, 0x80]), nalus: [{ offset: 0, size: 8, type: 7 }, { offset: 8, size: 6, type: 8 }], keyframe: false, seq: 0 };
+      const keyframe: EncodedFrame = { codec: 'h264', data: new Uint8Array([0, 0, 0, 1, 0x65, 0x80]), nalus: [{ offset: 0, size: 6, type: 5 }], keyframe: true, seq: 1 };
       internal.onFrame(parameters);
       internal.dispatchMachine({ type: 'fatal', code: 'CONFIGURE_FAILED' });
       internal.onFrame(keyframe);

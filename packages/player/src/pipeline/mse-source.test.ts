@@ -77,3 +77,55 @@ load: vi.fn(),
   expect(onFatal).not.toHaveBeenCalled();
   source.destroy();
 });
+
+it('drains the final playback segment while paused and starts only on resume', () => {
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { hidden: false }));
+  const sb = Object.assign(new EventTarget(), {
+    mode: 'segments',
+    updating: false,
+    appendBuffer: vi.fn(() => { sb.updating = true; }),
+  });
+  const mediaSource = Object.assign(new EventTarget(), {
+    readyState: 'open',
+    sourceBuffers: [],
+    addSourceBuffer: () => sb,
+    endOfStream: vi.fn(),
+  });
+  vi.stubGlobal('window', {
+    MediaSource: vi.fn(() => mediaSource),
+    location: { href: 'http://localhost/' },
+  });
+  vi.stubGlobal('URL', { createObjectURL: () => 'blob:test', revokeObjectURL: vi.fn() });
+  const video = Object.assign(new EventTarget(), {
+    paused: true,
+    src: '',
+    play: vi.fn(async () => { video.paused = false; }),
+    pause: vi.fn(() => { video.paused = true; }),
+    removeAttribute: vi.fn(),
+    load: vi.fn(),
+  });
+  const onFatal = vi.fn();
+  const source = new MseSource(video as unknown as HTMLVideoElement, resolveLatencyParams('balanced'), { onFatal, onStarted: vi.fn() }, true);
+  try {
+    expect(source.open('video/mp4')).toBe(true);
+    mediaSource.dispatchEvent(new Event('sourceopen'));
+    source.append(Uint8Array.of(1));
+    expect(video.play).toHaveBeenCalledOnce();
+    source.suspend();
+    source.append(Uint8Array.of(2));
+    expect(sb.appendBuffer).toHaveBeenCalledOnce();
+
+    sb.updating = false;
+    sb.dispatchEvent(new Event('updateend'));
+    expect(sb.appendBuffer).toHaveBeenNthCalledWith(2, Uint8Array.of(2));
+    expect(video.play).toHaveBeenCalledOnce();
+    expect(video.paused).toBe(true);
+    expect(onFatal).not.toHaveBeenCalled();
+
+    source.resume();
+    expect(video.play).toHaveBeenCalledTimes(2);
+    expect(video.paused).toBe(false);
+  } finally {
+    source.destroy();
+  }
+});

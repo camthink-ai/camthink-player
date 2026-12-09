@@ -1,7 +1,9 @@
 /** Drawing call intervals, not GPU completion or display presentation timing. */
 export class DrawTiming {
   private last: number | null = null;
+
   private samples: { at: number; gap: number }[] = [];
+
   private stalls = 0;
 
   record(now: number): void {

@@ -27,8 +27,7 @@ const { BUILTIN_ADAPTERS } = (await import(pathToFileURL(path.join(root, 'dist',
 const url = process.argv[2] || 'ws://192.168.10.10:8081/stream';
 const durationMs = Number(process.argv[3] || 3) * 1000;
 
-const hex = (buf: Uint8Array, max = 96): string =>
-  [...buf.subarray(0, max)].map(b => b.toString(16).padStart(2, '0')).join(' ');
+const hex = (buf: Uint8Array, max = 96): string => [...buf.subarray(0, max)].map(b => b.toString(16).padStart(2, '0')).join(' ');
 
 function findStartCode(buf: Buffer, from: number, limit?: number): number {
   const n = Math.min(buf.length, limit ?? buf.length);

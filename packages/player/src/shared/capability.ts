@@ -46,12 +46,10 @@ export function detectPlatform(): PlatformInfo {
     return { iosWebkit: false, safari: false, firefox: false, android: false, mobile: false };
   }
   const ua = navigator.userAgent;
-  const isIPadOSDisguised =
-    /Macintosh/.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1;
-  const iosWebkit =
-    (/iPhone|iPad|iPod/.test(ua) || isIPadOSDisguised) &&
-    /AppleWebKit/.test(ua) &&
-    !/Chrome|CriOS|Edg|FxiOS/.test(ua);
+  const isIPadOSDisguised =    /Macintosh/.test(ua) && typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 1;
+  const iosWebkit =    (/iPhone|iPad|iPod/.test(ua) || isIPadOSDisguised)
+    && /AppleWebKit/.test(ua)
+    && !/Chrome|CriOS|Edg|FxiOS/.test(ua);
   return {
     iosWebkit,
     safari: /Safari/.test(ua) && !/Chrome|CriOS|Edg|FxiOS|OPR/.test(ua),
@@ -99,8 +97,7 @@ export function detectCapabilities(): Promise<CapabilityProfile> {
     const platform = detectPlatform();
     const ms = getMediaSourceCtor();
 
-    const webcodecs =
-      typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined';
+    const webcodecs =      typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined';
     const [webcodecsH264] = await Promise.all([
       webcodecs ? probeWebCodecs('avc1.42E01E') : Promise.resolve(false),
     ]);
@@ -110,8 +107,7 @@ export function detectCapabilities(): Promise<CapabilityProfile> {
 
     const mse = ms !== null;
     const mseH264 = ms !== null && isTypeSupportedSafe(ms, 'video/mp4; codecs="avc1.42E01E"');
-    const mseH265 =
-      ms !== null && HEVC_MSE_CANDIDATES.some((c) => isTypeSupportedSafe(ms, c));
+    const mseH265 =      ms !== null && HEVC_MSE_CANDIDATES.some((c) => isTypeSupportedSafe(ms, c));
 
     const wasm = typeof WebAssembly === 'object';
     let wasmSimd = false;
@@ -121,8 +117,9 @@ export function detectCapabilities(): Promise<CapabilityProfile> {
         wasmSimd = WebAssembly.validate(
           new Uint8Array([
             0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60,
-            0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x0b, 0x01, 0x09, 0x00,
-            0xfd, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b,
+            0x00, 0x01, 0x7b, 0x03, 0x02, 0x01, 0x00, 0x0a, 0x16, 0x01, 0x14, 0x00,
+            0xfd, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b,
           ])
         );
       } catch {

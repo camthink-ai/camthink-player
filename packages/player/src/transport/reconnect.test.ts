@@ -73,7 +73,7 @@ describe('ReconnectController', () => {
   });
 
   it('窗口内重试耗尽 → give-up；窗口滑过计数归零', () => {
-    const { ctl, advance } = makeController();
+    const { ctl } = makeController();
     for (let i = 0; i < DEFAULT_RECONNECT_POLICY.maxAttempts; i++) {
       expect(ctl.onClose(1006, '').action).toBe('reconnect');
     }

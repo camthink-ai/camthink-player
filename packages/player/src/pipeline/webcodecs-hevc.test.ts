@@ -8,7 +8,7 @@ import { hevcCodecString, parseHevcSpsPtl } from '../media/fmp4/hevc-muxer';
 
 const sps = new Uint8Array([0x42, 1, 1, 1, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 93]);
 function hevcFrame(key: boolean, includeParams = false): EncodedFrame {
-  const parts = includeParams ? [h265Nal(32), concatAll(new Uint8Array([0,0,0,1]), sps), h265Nal(34), h265Nal(19)] : [h265Nal(key ? 19 : 1)];
+  const parts = includeParams ? [h265Nal(32), concatAll(new Uint8Array([0, 0, 0, 1]), sps), h265Nal(34), h265Nal(19)] : [h265Nal(key ? 19 : 1)];
   const types = includeParams ? [32, 33, 34, 19] : [key ? 19 : 1];
   let offset = 0;
   return { codec: 'h265', data: concatAll(...parts), nalus: parts.map((p, i) => { const n = { offset, size: p.length, type: types[i] }; offset += p.length; return n; }), keyframe: key, seq: key ? 1 : 2 };
@@ -17,14 +17,28 @@ function setup(supported: boolean) {
   const calls = { configs: [] as VideoDecoderConfig[], decoded: [] as Array<{ type: string; data: Uint8Array }> };
   class Decoder {
     static isConfigSupported = vi.fn(async (config: VideoDecoderConfig) => ({ supported, config }));
-    state = 'unconfigured'; decodeQueueSize = 0;
-    constructor(_init: unknown) {}
+
+    state = 'unconfigured';
+
+    decodeQueueSize = 0;
+
     configure(config: VideoDecoderConfig) { calls.configs.push(config); this.state = 'configured'; }
-    decode(chunk: { type: string; data: Uint8Array }) { calls.decoded.push(chunk); }
+
+    decode = vi.fn((chunk: { type: string; data: Uint8Array }) => { calls.decoded.push(chunk); });
+
     close() { this.state = 'closed'; }
   }
   vi.stubGlobal('VideoDecoder', Decoder);
-  vi.stubGlobal('EncodedVideoChunk', class { type: string; data: Uint8Array; constructor(init: { type: string; data: Uint8Array }) { this.type = init.type; this.data = init.data; } });
+  vi.stubGlobal('EncodedVideoChunk', class {
+    type: string;
+
+    data: Uint8Array;
+
+    constructor(init: { type: string; data: Uint8Array }) {
+      this.type = init.type;
+      this.data = init.data;
+    }
+  });
   const ctx = { latency: resolveLatencyParams('balanced'), onFatal: vi.fn(), onReady: vi.fn(), objectFit: 'contain', mode: 'live' } as unknown as PipelineContext;
   return { pipeline: new WebCodecsPipeline(ctx), ctx, calls, Decoder };
 }
@@ -70,7 +84,7 @@ describe('WebCodecs HEVC', () => {
   it('cancels an in-flight HEVC configuration when hidden and starts fresh on return', async () => {
     const { pipeline, calls, Decoder } = setup(true);
     let finish!: (value: { supported: boolean; config: VideoDecoderConfig }) => void;
-    Decoder.isConfigSupported.mockImplementationOnce(config => new Promise(resolve => { finish = resolve; }));
+    Decoder.isConfigSupported.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     const doc = new EventTarget() as EventTarget & { hidden: boolean };
     doc.hidden = false;
     vi.stubGlobal('document', doc);

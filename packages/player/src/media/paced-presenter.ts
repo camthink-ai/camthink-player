@@ -30,9 +30,13 @@ interface Queued<T> {
 
 export class PacedPresenter<T> {
   private queue: Queued<T>[] = []; // Sorted by due time.
+
   private epochMs: number | null = null;
+
   private basePts: number | null = null;
+
   private timer: ReturnType<typeof setTimeout> | null = null;
+
   private resets = 0;
 
   constructor(private readonly opts: PacedPresenterOptions<T>) {}

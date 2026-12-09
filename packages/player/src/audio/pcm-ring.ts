@@ -5,11 +5,16 @@
 
 export class PcmRing {
   private chunks: Float32Array[] = [];
+
   private frames = 0;
+
   private readonly sampleRate: number;
 
-  constructor(sampleRate = 48000, private readonly maxBufferMs = 1200) {
-    this.sampleRate = sampleRate;
+  private readonly maxBufferMs: number;
+
+  constructor(sampleRate?: number, maxBufferMs?: number) {
+    this.sampleRate = sampleRate ?? 48000;
+    this.maxBufferMs = maxBufferMs ?? 1200;
   }
 
   /** Convert interleaved S16LE to Float32; currently only the first channel is consumed. */
